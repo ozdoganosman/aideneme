@@ -2907,6 +2907,9 @@
 .ozet p {
   margin: 0;
 }
+.ozet section > p + p {
+  margin-top: var(--sp-2);
+}
 .ozet__liste,
 .ozet__bilanco {
   display: flex;
