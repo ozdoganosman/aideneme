@@ -104,9 +104,10 @@ test('eski arayüzün portföyü kaybolmuyor: soruluyor, eklenince defterde', as
   });
   await open(page, 'v=portfoy');
   await page.getByRole('button', { name: '1 işlemi ekle' }).click();
-  await expect(page.locator('.pf__stats')).toBeVisible();
+  const ozet = page.getByRole('region', { name: 'Portföy özeti' });
+  await expect(ozet).toBeVisible();
   await page.reload({ waitUntil: 'networkidle' });
-  await expect(page.locator('.pf__stats')).toBeVisible();
+  await expect(ozet).toBeVisible();
   await expect(page.getByRole('button', { name: '1 işlemi ekle' })).toHaveCount(0);
 });
 
@@ -546,7 +547,7 @@ test('sektör endeksi → sektörün hisseleri', async ({ page }) => {
 
   // Kapsama açıkça yazılı: sınıflandırması olmayan hisse bir sektöre
   // yazılmıyor ve bu "o sektörde hisse yok" demek değil.
-  await expect(page.locator('.sektor__ozet').last()).toContainText(/bir sektöre YAZILMIYOR/);
+  await expect(page.locator('.sektor__ozet', { hasText: /bir sektöre YAZILMIYOR/ })).toHaveCount(1);
 
   /*
     Sütun eskiden "N hisse →" düğmesiydi ve sembolleri Stratejiler ekranına

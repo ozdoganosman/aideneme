@@ -175,6 +175,24 @@ def hisseden_hesapla(
     return resmi + ek if ek else None
 
 
+def agirliklar(sermaye: dict[str, float | None], bar: dict[str, list[dict]]) -> dict[str, float]:
+    """
+    Pay adedi yerine geçen ağırlık. Sigorta ve finansal kiralamada bilanço
+    kaynağı hiç tablo vermiyor; orada ağırlık, ortalama günlük işlem
+    değerinden türetiliyor. İki ölçü AYNI endekste karıştırılmıyor.
+    """
+    dolu = {s: float(v) for s, v in sermaye.items() if v}
+    if len(dolu) * 2 >= len(sermaye) and len(dolu) >= EN_AZ_HISSE:
+        return dolu
+    out = {}
+    for s, b in bar.items():
+        son = [r for r in b[-60:] if r.get("v")]
+        if son:
+            # değer / fiyat: hisseden_hesapla ağırlığı fiyatla çarpıyor.
+            out[s] = sum(r["c"] * r["v"] for r in son) / len(son) / son[-1]["c"]
+    return out
+
+
 def resmi_mi(kayitlar: list[dict]) -> bool:
     """Son bar ana kaynaktan mı: gerçek günde yüksek ≠ düşük."""
     return bool(kayitlar) and kayitlar[-1]["h"] != kayitlar[-1]["l"]
@@ -202,6 +220,8 @@ def tamamla(dizin: Path, endeksler: list[str], cek=isyatirim_cek) -> dict[str, d
         sektor_of, anlik = {}, {}
     sektor_adi = sektor_listesi()
 
+    # Kaynak hiç yanıt vermiyorsa elli endeksin her birinde ayrı ayrı beklenmesin.
+    ust_uste_bos = 0
     sayac = {"guncel": 0, "isyatirim": 0, "hisse": 0, "yok": 0}
     for kod in endeksler:
         yol = dizin / f"{kod}.json"
@@ -218,7 +238,11 @@ def tamamla(dizin: Path, endeksler: list[str], cek=isyatirim_cek) -> dict[str, d
             continue
         bas = gun(seri[-1]) + 1
 
-        yeni = bagla(seri, cek(kod, gun(seri[-1]) - 60, son_gun), son_gun)
+        ham = cek(kod, gun(seri[-1]) - 60, son_gun) if ust_uste_bos < 3 else []
+        ust_uste_bos = 0 if ham else ust_uste_bos + 1
+        yeni = bagla(seri, ham, son_gun)
+        if ham and not yeni:
+            print(f"[endeks] {kod}: İş Yatırım {len(ham)} kapanış verdi ama seriye bağlanamadı")
         if yeni:
             yaz(yol, yeni)
             eski = kaynak.get(kod, {})
@@ -228,8 +252,9 @@ def tamamla(dizin: Path, endeksler: list[str], cek=isyatirim_cek) -> dict[str, d
 
         ad = sektor_adi.get(kod)
         uyeler = [s for s, a in sektor_of.items() if a == ad] if ad else []
-        fiyat = {s: {gun(r): float(r["c"]) for r in oku(dizin / f"{s}.json")[-120:]} for s in uyeler}
-        sermaye = {s: (anlik.get(s) or {}).get("paidCapital") for s in uyeler}
+        bar = {s: oku(dizin / f"{s}.json")[-120:] for s in uyeler}
+        fiyat = {s: {gun(r): float(r["c"]) for r in b} for s, b in bar.items()}
+        sermaye = agirliklar({s: (anlik.get(s) or {}).get("paidCapital") for s in uyeler}, bar)
         yeni = hisseden_hesapla(seri, fiyat, sermaye, son_gun) if uyeler else None
         if yeni:
             yaz(yol, yeni)
@@ -273,6 +298,11 @@ def self_test() -> None:
     h = hisseden_hesapla(resmi, f, {"A": 45.0, "B": 45.0, "C": 10.0}, son)
     assert h and abs(h[-1]["c"] - 119.0 * (1 + (45 * 0.1 - 10 * 0.1) / 55)) < 1e-3
     assert hisseden_hesapla(resmi, f, {"A": 1.0}, son) is None, "iki hisseyle endeks kurulmaz"
+
+    # Sermaye yoksa ağırlık işlem değerinden.
+    b = {s: [{"t": 0, "c": 10.0, "v": v}] for s, v in (("A", 100), ("B", 300))}
+    assert agirliklar({"A": None, "B": None}, b) == {"A": 100.0, "B": 300.0}
+    assert agirliklar({"A": 1.0, "B": 2.0, "C": 3.0}, b) == {"A": 1.0, "B": 2.0, "C": 3.0}
 
     # Uçtan uca: tahmin her turda resmî günden kuruluyor; resmî geri gelince iz siliniyor.
     kod, ad = next((k, a) for k, a in sektor_listesi().items() if k != "XBANK")

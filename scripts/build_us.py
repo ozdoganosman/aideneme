@@ -104,6 +104,8 @@ def load_constituents() -> dict:
                     added += 1
             if added:
                 break
+        if not added:
+            print("[us] Nasdaq-100 tablosu tanınmadı; kolonlar:", [list(map(str, t.columns))[:4] for t in tabs][:12])
         print(f"[us] Nasdaq-100 sonrası toplam: {len(out)} sembol")
     except Exception as e:  # noqa
         print("[us] Nasdaq-100 kaynak hata:", e)
