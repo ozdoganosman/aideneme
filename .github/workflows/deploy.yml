@@ -116,6 +116,13 @@ jobs:
         run: python scripts/build_tufe.py
 
       - run: npm ci
+
+      # Filtre karnesi: tarama kodunun kendisi tam geçmişte koşuyor (~5 sn).
+      # Üretilemezse ekran "üretilmemiş" der, yayın durmaz.
+      - name: Filtre karnesi
+        continue-on-error: true
+        run: node scripts/build-karne.mjs
+
       - run: npm run build
 
       - name: Publish to gh-pages

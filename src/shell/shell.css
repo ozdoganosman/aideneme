@@ -2568,6 +2568,44 @@
   font-size: var(--fs-xs);
 }
 
+.radar__hazir-karne {
+  font-size: var(--fs-xs);
+}
+
+/* Filtrenin geçmiş karnesi. */
+.radar__karne {
+  font-size: var(--fs-sm);
+}
+.radar__karne summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+.radar__karne p {
+  margin: var(--sp-1) 0;
+}
+.radar__karne table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+.radar__karne th,
+.radar__karne td {
+  padding: 2px var(--sp-1);
+  text-align: left;
+  vertical-align: bottom;
+}
+.radar__karne .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.radar__karne-not {
+  font-size: var(--fs-xs);
+}
+.radar__karne-not ul {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+
 /* Etkin filtre çipleri. */
 .radar__cipler {
   display: flex;

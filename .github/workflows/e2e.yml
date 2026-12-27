@@ -27,6 +27,9 @@ jobs:
       - name: Örnek veri seti
         run: python scripts/make_sample_data.py --symbols 200 --bars 3400
 
+      - name: Filtre karnesi
+        run: node scripts/build-karne.mjs bist
+
       - run: npm run build
 
       - name: Chromium indir

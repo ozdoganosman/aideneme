@@ -22,7 +22,6 @@ import {
   applyScreen,
   olculemeyen,
   type MetricDef,
-  type Rule,
   type ScreenRow,
 } from '../../core/screen/metrics';
 import { FUNDAMENTAL_METRIC_DEFS, withFundamentals } from '../../core/screen/fundamentalMetrics';
@@ -51,6 +50,10 @@ import type { Parametreler } from '../../core/indicators/kayit';
 import type { Financials, FundamentalsSnapshot } from '../../core/fundamentals/types';
 import type { Market } from '../../data-client/markets';
 import type { AnalysisClient } from '../../workers/analysisClient';
+import { HAZIRLAR, araliklarKurallara, type Araliklar } from '../../core/screen/hazirlar';
+import { siraPuani, type KarneBasligi } from '../../core/screen/filtreKarnesi';
+import { karneClient } from '../../data-client/karne';
+import { FiltreKarnesi, hazirKarneMetni } from './FiltreKarnesi';
 import { tercihOku, tercihYaz } from '../tercih';
 import { eskiIzlemeListesi } from '../eskiKayit';
 import { BilancoNotu } from '../BilancoNotu';
@@ -135,9 +138,6 @@ const VARSAYILAN_SUTUNLAR = ['last', 'chg1', 'volRatio'];
 type Listeler = Partial<Record<Market, string[]>>;
 type Kapsam = 'liste' | 'piyasa';
 
-/** Ölçüt → {en az, en çok}. Boş alan sınır KOYMUYOR. */
-type Araliklar = Record<string, { min?: number; max?: number }>;
-
 /**
  * Ölçüt–ölçüt kıyası.
  *
@@ -210,54 +210,6 @@ const TABLO_ISTEYEN = new Set([
   'revenueGrowth',
   'netIncomeGrowth',
 ]);
-
-/**
- * Hazır filtreler.
- *
- * Neden var: ölçüt listesini tarayıp eşik uydurmak, aradığını zaten bilen bir
- * kullanıcının işi. Radar "bugün ne oluyor" diye bakılan bir yüzey; bir tıkla
- * kurulan üç dört soru onu kullanılır yapıyor.
- */
-const HAZIRLAR: { ad: string; aciklama: string; araliklar: Araliklar }[] = [
-  {
-    ad: 'Hacim patlaması',
-    aciklama: 'Bugünkü hacmi son 20 barın ortalamasının iki katını geçenler',
-    araliklar: { volRatio: { min: 2 } },
-  },
-  {
-    ad: 'Yükselen trend',
-    aciklama: 'Fiyat hızlı EMA üstünde ve trend gücü (ADX) 25 üzeri',
-    araliklar: { emaFastGap: { min: 0 }, adx: { min: 25 } },
-  },
-  {
-    ad: 'Zirveye yakın',
-    aciklama: '250 barlık zirveden en çok %5 uzakta',
-    araliklar: { fromHigh: { min: -5 } },
-  },
-  {
-    ad: 'Ucuz ve kârlı',
-    aciklama: 'F/K 10 altı ve özkaynak kârlılığı %15 üzeri',
-    araliklar: { pe: { max: 10 }, roe: { min: 15 } },
-  },
-  {
-    ad: 'Karne: sağlam',
-    aciklama: 'Kârlılık ve borçluluk başlıklarının ikisi de %60 üzeri',
-    araliklar: { karneKarlilik: { min: 60 }, karneBorc: { min: 60 } },
-  },
-];
-
-/** Aralıkları tarama motorunun kural biçimine çevirir. */
-export function araliklarKurallara(araliklar: Araliklar): Rule[] {
-  const out: Rule[] = [];
-  for (const [metric, { min, max }] of Object.entries(araliklar)) {
-    const altVar = Number.isFinite(min as number);
-    const ustVar = Number.isFinite(max as number);
-    if (altVar && ustVar) out.push({ metric, op: 'between', a: min as number, b: max as number });
-    else if (altVar) out.push({ metric, op: 'gt', a: min as number });
-    else if (ustVar) out.push({ metric, op: 'lt', a: max as number });
-  }
-  return out;
-}
 
 /**
  * Ölçüt sözlüğü artık ÇALIŞMA ZAMANINDA büyüyor.
@@ -797,12 +749,17 @@ export function Radar({
    * çevriliyor: kullanıcı grafikten göstergeyi kapatmış olabilir, o zaman
    * kural sessizce her sembolü eleyen bir tuzağa dönüşürdü.
    */
-  const { kurallar, dusenTemel } = useMemo(() => {
-    let out = araliklarKurallara(araliklar);
+  const tumKurallar = useMemo(() => {
+    const out = araliklarKurallara(araliklar);
     for (const k of kiyaslar) {
       if (!tumOlcutSozlugu.has(k.a) || !tumOlcutSozlugu.has(k.b)) continue;
       out.push({ metric: k.a, op: k.op, a: 0, karsiMetrik: k.b });
     }
+    return out;
+  }, [araliklar, kiyaslar, tumOlcutSozlugu]);
+
+  const { kurallar, dusenTemel } = useMemo(() => {
+    let out = tumKurallar;
     // Geçmiş görünümde temel ölçütlü kural UYGULANMIYOR (bkz. TEMEL_IDLER);
     // kaç tanesinin düştüğü söyleniyor.
     let dusen = 0;
@@ -814,7 +771,7 @@ export function Radar({
       dusen = once - out.length;
     }
     return { kurallar: out, dusenTemel: dusen };
-  }, [araliklar, kiyaslar, tumOlcutSozlugu, geri]);
+  }, [tumKurallar, geri]);
 
   /**
    * Geçmiş günün taraması — kaydırıcı değişince worker'dan iste.
@@ -1189,6 +1146,35 @@ export function Radar({
   }, [kiyasOlcutleri, kiyasA]);
 
   /** Panelde seçilebilecek sektörler; sınıflandırma yoksa boş. */
+  /** Karne için sektör seçimi: sınıflandırma zamanla değişmiyor. */
+  const karneIzin = useMemo(
+    () =>
+      sektorSecim.length > 0 && sektorler
+        ? (s: string) => sektorSecim.includes(sektorler.of[s])
+        : undefined,
+    [sektorSecim, sektorler],
+  );
+
+  /** Hazır taramaların önceden hesaplanmış karnesi (~8 KB). */
+  const [karne, setKarne] = useState<KarneBasligi | null>(null);
+  useEffect(() => {
+    let iptal = false;
+    setKarne(null);
+    karneClient.baslik(market).then((k) => {
+      if (!iptal) setKarne(k);
+    });
+    return () => {
+      iptal = true;
+    };
+  }, [market]);
+  const hazirlar = useMemo(
+    () =>
+      karne
+        ? [...HAZIRLAR].sort((a, b) => siraPuani(karne.hazir[b.ad]) - siraPuani(karne.hazir[a.ad]))
+        : HAZIRLAR,
+    [karne],
+  );
+
   const sektorAdlari = useMemo(() => sectorNames(sektorler), [sektorler]);
 
   const secenekler = useMemo(
@@ -1848,7 +1834,7 @@ export function Radar({
             */
             return (
               <ul className="radar__hazirlar">
-                {HAZIRLAR.map((h) => (
+                {hazirlar.map((h) => (
                   <li key={h.ad}>
                     <button
                       type="button"
@@ -1859,6 +1845,11 @@ export function Radar({
                     >
                       <b>{h.ad}</b>
                       <span className="desk__muted">{h.aciklama}</span>
+                      {karne ? (
+                        <span className="radar__hazir-karne">
+                          {hazirKarneMetni(karne.hazir[h.ad])}
+                        </span>
+                      ) : null}
                     </button>
                   </li>
                 ))}
@@ -1998,6 +1989,15 @@ export function Radar({
             </button>
           </li>
         </ul>
+      ) : null}
+
+      {etkinSayi > 0 ? (
+        <FiltreKarnesi
+          market={market}
+          kurallar={tumKurallar}
+          izin={karneIzin}
+          olcutAdi={(id) => tumOlcutSozlugu.get(id)?.label ?? id}
+        />
       ) : null}
 
       {tabloGerekli && !tablolar ? (

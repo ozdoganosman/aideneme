@@ -16,6 +16,14 @@ vi.mock('../../data-client/fundamentals', () => ({
     allFinancials: (...a: unknown[]) => allFinancialsFn(...a),
   },
 }));
+const karneBaslikFn = vi.fn();
+const karneVeriFn = vi.fn();
+vi.mock('../../data-client/karne', () => ({
+  karneClient: {
+    baslik: (...a: unknown[]) => karneBaslikFn(...a),
+    veri: (...a: unknown[]) => karneVeriFn(...a),
+  },
+}));
 const sectorsFn = vi.fn();
 vi.mock('../../data-client/sectors', () => ({
   sectorsClient: { map: (...a: unknown[]) => sectorsFn(...a) },
@@ -48,7 +56,8 @@ vi.mock('../chart/gostergeIstemci', () => ({
 }));
 
 import { metricsFor, DEFAULT_SCREEN_PARAMS } from '../../core/screen/metrics';
-import { Radar, araliklarKurallara } from './Radar';
+import { Radar } from './Radar';
+import { araliklarKurallara } from '../../core/screen/hazirlar';
 import { gostergeDegerleri } from '../../core/screen/indikatorOlcutHesap';
 import { zamanMakinesiSatiri } from '../../core/screen/zamanMakinesi';
 import { gostergeTopluCalistir } from '../../workers/gostergeCalistir';
@@ -127,6 +136,8 @@ const FAKE_CLIENT = {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  karneBaslikFn.mockResolvedValue(null);
+  karneVeriFn.mockResolvedValue(null);
   snapshotFn.mockResolvedValue(null);
   allFinancialsFn.mockResolvedValue(null);
   sectorsFn.mockResolvedValue(null);
@@ -181,6 +192,79 @@ function sayac(beklenen: string) {
       return (el.textContent ?? '').replace(/\s+/g, ' ').trim() === beklenen;
     });
 }
+
+describe('filtre karnesi', () => {
+  /** 40 dönem, 10 hisse; hacim oranı yüksek olanlar her dönem 3 puan önde. */
+  const veri = (() => {
+    const v = new Float32Array(40 * 3 * 10);
+    for (let d = 0; d < 40; d++)
+      for (let h = 0; h < 10; h++) {
+        v[d * 30 + h] = h > 4 ? 3 : 1;
+        v[d * 30 + 10 + h] = h > 4 ? 1 : 0;
+        v[d * 30 + 20 + h] = h > 4 ? 3 : 0;
+      }
+    return {
+      gunler: Array.from({ length: 40 }, (_, i) => 19000 + i * 28),
+      semboller: Array.from({ length: 10 }, (_, i) => `H${i}`),
+      olcutler: ['volRatio'],
+      ufuklar: [5, 20],
+      veri: v,
+    };
+  })();
+  const donem = (medyanFazla: number) => ({ gun: 30, isabet: 0.8, medyanFazla, p: 0.001 });
+  const sonuc = (x: number) => ({
+    donem: 60,
+    ufuk: { 20: { tum: donem(x), kesif: donem(x), sinama: donem(x) } },
+  });
+
+  it('kurulan filtre geçmişte sınanıyor, sınanamayan ölçüt adıyla söyleniyor', async () => {
+    karneVeriFn.mockResolvedValue(veri);
+    localStorage.setItem(
+      'radar.filtre.v2',
+      JSON.stringify({ volRatio: { min: 2 }, pe: { max: 10 } }),
+    );
+    const user = userEvent.setup();
+    await tumPiyasa(user);
+    const ozet = await screen.findByText('Bu filtre geçmişte ne yaptı?');
+    expect(karneVeriFn).not.toHaveBeenCalled(); // açılmadan inmiyor
+    await user.click(ozet);
+    expect(await screen.findByText(/diğerlerini geçmiş: fark \+%3,0/)).toHaveTextContent(
+      '40 dönemin 40 tanesinde önde',
+    );
+    expect(screen.getByText(/hariç sınandı/)).toHaveTextContent('F/K');
+  });
+
+  it('yalnızca bilanço ölçütü varsa hüküm verilmiyor', async () => {
+    karneVeriFn.mockResolvedValue(veri);
+    localStorage.setItem('radar.filtre.v2', JSON.stringify({ pe: { max: 10 } }));
+    const user = userEvent.setup();
+    await tumPiyasa(user);
+    await user.click(await screen.findByText('Bu filtre geçmişte ne yaptı?'));
+    expect(await screen.findByText(/geçmişe kurulamıyor/)).toHaveTextContent('F/K');
+    expect(screen.queryByRole('table', { name: 'Filtrenin geçmiş karnesi' })).toBeNull();
+  });
+
+  it('hazır taramalar geçmişe göre sıralı: önde, sınanamayan, geride', async () => {
+    karneBaslikFn.mockResolvedValue({
+      hazir: {
+        'Hacim patlaması': sonuc(-2),
+        'Zirveye yakın': sonuc(3),
+        'Yükselen trend': sonuc(0.1),
+      },
+    });
+    const user = userEvent.setup();
+    await tumPiyasa(user);
+    await user.click(screen.getByRole('button', { name: 'Hazır' }));
+    const liste = within(screen.getByRole('dialog', { name: 'Hazır filtreler' }));
+    const adlar = liste
+      .getAllByRole('button')
+      .map((b) => b.querySelector('b')?.textContent)
+      .filter(Boolean);
+    expect(adlar[0]).toBe('Zirveye yakın');
+    expect(adlar.at(-1)).toBe('Hacim patlaması');
+    expect(liste.getAllByText(/Geçmişte sınanamıyor/)).toHaveLength(2);
+  });
+});
 
 describe('araliklarKurallara', () => {
   it('tek sınır tek kurala, iki sınır aralığa dönüyor', () => {
