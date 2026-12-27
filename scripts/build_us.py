@@ -75,38 +75,26 @@ def load_constituents() -> dict:
         except Exception as e:  # noqa
             print("[us] S&P500 kaynak hata:", e)
 
+    # Nasdaq-100: borsanın kendi listesi. Wikipedia'daki tablo sayfadan
+    # kalkmış; öncesinde de istek üç ay boyunca 403 alıyordu.
     try:
-        import pandas as pd
-        import io
-
         import requests
 
-        # Kimliksiz istek 403 alıyor (üç aydır her turda). Wikipedia tanımlı
-        # bir istemci adı istiyor.
         yanit = requests.get(
-            "https://en.wikipedia.org/wiki/Nasdaq-100",
-            headers={"User-Agent": "aideneme-veri/1.0 (https://github.com/ozdoganosman/aideneme)"},
+            "https://api.nasdaq.com/api/quote/list-type/nasdaq100",
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/125.0 Safari/537.36",
+                "Accept": "application/json",
+            },
             timeout=20,
         )
         yanit.raise_for_status()
-        tabs = pd.read_html(io.StringIO(yanit.text))
-        added = 0
-        for t in tabs:
-            low = {str(c).lower(): c for c in t.columns}
-            tk = low.get("ticker") or low.get("symbol")
-            nm = low.get("company") or low.get("security") or low.get("name")
-            if not tk:
-                continue
-            for _, r in t.iterrows():
-                s = _norm(str(r[tk]))
-                if _valid(s):
-                    out.setdefault(s, str(r[nm]) if nm else s)
-                    added += 1
-            if added:
-                break
-        if not added:
-            print("[us] Nasdaq-100 tablosu tanınmadı; kolonlar:", [list(map(str, t.columns))[:4] for t in tabs][:12])
-        print(f"[us] Nasdaq-100 sonrası toplam: {len(out)} sembol")
+        satirlar = yanit.json()["data"]["data"]["rows"]
+        for r in satirlar:
+            s = _norm(str(r.get("symbol", "")))
+            if _valid(s):
+                out.setdefault(s, str(r.get("companyName") or s))
+        print(f"[us] Nasdaq-100: {len(satirlar)} satır, toplam {len(out)} sembol")
     except Exception as e:  # noqa
         print("[us] Nasdaq-100 kaynak hata:", e)
 
@@ -167,6 +155,12 @@ def _quote(recs: list) -> dict:
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     names = load_constituents()
+    # ENDEKSTEN ÇIKAN ama yayında olan hisse de tazeleniyor: listeden düşen
+    # TTD, BLDR gibi hisseler işlem görürken burada donuyordu. Gerçekten
+    # kapanan şirket alınamaz, eski kaydı durur.
+    for path in OUT.glob("*.json"):
+        if _valid(path.stem):
+            names.setdefault(path.stem, path.stem)
     symbols = sorted(names.keys())
     total = len(symbols)
     force_all = os.environ.get("FORCE_ALL") == "1"

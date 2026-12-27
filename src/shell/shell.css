@@ -2601,9 +2601,11 @@
 }
 /* Tablo dar panelde YATAY kayıyor: sütunları kırpmak sayıyı okunmaz yapardı
    (aynı kusur tarayıcı tablosunda ölçülmüştü: "+%18,67" → "+%18,…"). */
+/* Taban yükseklik: dar ve kısa ekranda üstteki notlar bütün yeri alıp tabloyu
+   SIFIR yüksekliğe indiriyordu. Artık panel (`.desk__radar`) kayıyor. */
 .radar__tablo {
   flex: 1;
-  min-height: 0;
+  min-height: 160px;
   overflow: auto;
 }
 .radar__tablo .ui-vtable__scroll {
@@ -2760,7 +2762,8 @@
 }
 
 /* Radar dar bir panel: not sayacın altında, tam genişlikte ve küçük. */
-.radar__olculemedi {
+.radar__olculemedi,
+.radar__bilanco {
   margin: 0 var(--sp-3) var(--sp-2);
   font-size: var(--fs-xs);
   line-height: 1.45;

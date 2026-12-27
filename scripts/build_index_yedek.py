@@ -89,7 +89,12 @@ def isyatirim_cek(kod: str, bas_gun: int, son_gun: int) -> list[tuple[float, flo
     def damga(g: int, saat: str) -> str:
         return datetime.fromtimestamp(g * GUN, timezone.utc).strftime("%Y%m%d") + saat
 
-    for deneme in range(3):
+    # Kaynak arada bir aralığı yok sayıp yalnızca son ~9 günü döndürüyor; hangi
+    # endekste olacağı her koşuda değişiyor (ölçüldü). Kısa cevap yeniden
+    # soruluyor, en uzunu tutuluyor.
+    beklenen = (son_gun - bas_gun) * 5 / 7 * 0.6
+    en_iyi: list[tuple[float, float]] = []
+    for deneme in range(4):
         try:
             r = requests.get(
                 URL,
@@ -108,13 +113,15 @@ def isyatirim_cek(kod: str, bas_gun: int, son_gun: int) -> list[tuple[float, flo
             r.raise_for_status()
             govde = r.json()
             ham = govde.get("data", []) if isinstance(govde, dict) else govde
-            return [(float(x[0]) / 1000, float(x[1])) for x in ham or [] if len(x) >= 2 and x[1]]
+            satirlar = [(float(x[0]) / 1000, float(x[1])) for x in ham or [] if len(x) >= 2 and x[1]]
+            if len(satirlar) > len(en_iyi):
+                en_iyi = satirlar
+            if len(en_iyi) >= beklenen:
+                break
         except Exception as e:  # noqa: BLE001
-            if deneme == 2:
-                print(f"[endeks] {kod}: İş Yatırım alınamadı ({e})", file=sys.stderr)
-            else:
-                time.sleep(1 + deneme)
-    return []
+            print(f"[endeks] {kod}: İş Yatırım denemesi {deneme + 1} ({e})", file=sys.stderr)
+        time.sleep(1 + deneme)
+    return en_iyi
 
 
 def bagla(resmi: list[dict], yedek: list[tuple[float, float]], son_gun: int) -> list[dict] | None:
