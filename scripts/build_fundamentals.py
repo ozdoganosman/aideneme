@@ -24,6 +24,7 @@ GÜNCEL tarama için kullanılmalı, backtest'e girdi yapılmamalı.
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import os
 import re
@@ -584,7 +585,12 @@ def self_test() -> None:
         (out / "snapshot.json").write_text("{}", encoding="utf-8")
         (out / "BOZUK.json").write_text("{ bu json değil", encoding="utf-8")
 
-        assert pending_symbols(["AAA", "BBB"], out) == ["BBB"], "var olan yeniden indirilmemeli"
+        # Kaydın dönemi (2024/6) o tarihte GÜNCEL: yalnızca eksik sembol sırada.
+        # Tarihsiz hâli kusurun kendisini kilitliyordu — "var olan bir daha
+        # indirilmez" yüzünden bilançolar üç ay dondu.
+        temmuz = float(calendar.timegm((2024, 7, 10, 12, 0, 0)))
+        assert pending_symbols(["AAA", "BBB"], out, now=temmuz) == ["BBB"]
+        assert "AAA" in pending_symbols(["AAA", "BBB"], out), "dönemi geçmiş kayıt sırada"
         assert pending_symbols(["AAA", "BBB"], out, force_all=True) == ["AAA", "BBB"]
 
         found = [r["symbol"] for r in records_on_disk(out)]
@@ -778,7 +784,7 @@ def self_test() -> None:
 
         build_all(["TAZE"], out, _uyarla(damgali))
         assert json.loads((out / "TAZE.json").read_text(encoding="utf-8"))["v"] == EXTRACT_VERSION
-        assert pending_symbols(["TAZE"], out) == [], "taze kayıt yeniden çekilmemeli"
+        assert pending_symbols(["TAZE"], out, now=temmuz) == [], "taze kayıt yeniden çekilmemeli"
 
         # Başarılı bir çekim sayacı sıfırlar.
         def basarili(symbol: str):
@@ -1223,6 +1229,57 @@ def self_test() -> None:
         # Tanı dosyası SEMBOL KAYDI sanılmamalı, yoksa kendi kendini sayar.
         assert [r["symbol"] for r in records_on_disk(out)] == ["AAA"], records_on_disk(out)
 
+    # YENİ DÖNEM. 27 Ara 2026'da 559 kaydın hiçbirinde 2026/9 yoktu, çünkü
+    # dosyası olan şirkete bir daha gidilmiyordu.
+    def an(y: int, a: int, g: int) -> float:
+        return float(calendar.timegm((y, a, g, 12, 0, 0)))
+
+    assert son_biten_donem(an(2026, 12, 27)) == "2026/9"
+    assert son_biten_donem(an(2027, 1, 1)) == "2026/12"
+    assert son_biten_donem(an(2026, 3, 31)) == "2025/12"
+    aralik = an(2026, 12, 27)
+    eskimis = {"periods": ["2026/3", "2026/6"], "fetched": an(2026, 9, 15), "v": EXTRACT_VERSION}
+    assert yeni_donem_bekleniyor(eskimis, aralik), "yaşanan vaka"
+    assert not yeni_donem_bekleniyor({**eskimis, "periods": ["2026/9"]}, aralik), "dönem güncel"
+    assert not yeni_donem_bekleniyor({**eskimis, "checked": aralik - 2 * GUN}, aralik), "dün soruldu"
+    assert yeni_donem_bekleniyor({**eskimis, "checked": aralik - 4 * GUN}, aralik)
+    # Çeyrek yeni bitti, tablo henüz çıkmaz: sorma. Bir önceki de eksikse sor.
+    assert not yeni_donem_bekleniyor(eskimis, an(2026, 10, 10)), "erken"
+    assert yeni_donem_bekleniyor({**eskimis, "periods": ["2026/3"]}, an(2026, 10, 10))
+    # Sezon dışında aralık uzuyor (yalnızca yıllık açıklayanlar).
+    subat = an(2027, 1, 12)
+    assert not yeni_donem_bekleniyor({**eskimis, "checked": subat - 5 * GUN}, subat)
+    assert yeni_donem_bekleniyor({**eskimis, "checked": subat - 15 * GUN}, subat)
+
+    # BİRLEŞTİRME: yeni turda alınamayan yıl eskisinden geliyor.
+    e = {"symbol": "A", "group": "1", "v": EXTRACT_VERSION, "periods": ["2024/12", "2025/12"],
+         "fields": {f: [1.0, 2.0] for f in FIELDS}}
+    y = {"symbol": "A", "group": "1", "v": EXTRACT_VERSION, "periods": ["2025/12", "2026/9"],
+         "fields": {f: [None if f == "cash" else 20.0, 30.0] for f in FIELDS}}
+    b = birlestir(e, y)
+    assert b["periods"] == ["2024/12", "2025/12", "2026/9"], b["periods"]
+    assert b["fields"]["revenue"] == [1.0, 20.0, 30.0], "aynı dönemde yeni değer geçerli"
+    assert b["fields"]["cash"] == [1.0, 2.0, 30.0], "yeni değer boşsa eskisi kalır"
+    assert birlestir({**e, "group": "2"}, y) is y, "farklı şablon birleşmez"
+    assert birlestir({**e, "v": EXTRACT_VERSION - 1}, y) is y, "eski kural birleşmez"
+
+    # Uçtan uca: alınamayan sembolün KAYDI korunuyor ve sıranın sonuna geçiyor.
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp)
+        for ad in ("DUSEN", "GELEN"):
+            (out / f"{ad}.json").write_text(json.dumps({**e, "symbol": ad, "fetched": 1}), encoding="utf-8")
+        bekleyen = pending_symbols(["DUSEN", "GELEN"], out, failures={"DUSEN": 99})
+        assert sorted(bekleyen) == ["DUSEN", "GELEN"], "sayaç var olan kaydı veto etmez"
+        kayitlar, _, _ = build_all(
+            bekleyen, out,
+            lambda s: ({**y, "symbol": s, "fetched": int(time.time())}, "ok") if s == "GELEN" else (None, "hata"),
+        )
+        assert len(kayitlar) == 2, "sembol iki kez sayılmamalı"
+        assert kayit_oku(out, "GELEN")["periods"][-1] == "2026/9"
+        dusen = kayit_oku(out, "DUSEN")
+        assert dusen["periods"] == e["periods"] and dusen["checked"] > 0
+        assert not yeni_donem_bekleniyor(dusen, time.time()), "aynı gün yeniden sorulmaz"
+
     print("[fund] self-test tamam")
 
 
@@ -1337,18 +1394,151 @@ def write_nostatement(symbols: set[str], out_dir: Path) -> None:
     )
 
 
+GUN = 86400
+
+
+def ceyrek_sonu(donem: str) -> int:
+    """"2026/9" → çeyreğin bittiği anın epoch saniyesi (UTC, ertesi gün 00:00)."""
+    yil, ay = (int(p) for p in donem.split("/")[:2])
+    yil, ay = (yil + 1, 1) if ay == 12 else (yil, ay + 1)
+    return calendar.timegm((yil, ay, 1, 0, 0, 0))
+
+
+def son_biten_donem(now: float) -> str:
+    """`now` anında BİTMİŞ son çeyrek."""
+    t = time.gmtime(now)
+    ay = (t.tm_mon - 1) // 3 * 3
+    return f"{t.tm_year - 1}/12" if ay == 0 else f"{t.tm_year}/{ay}"
+
+
+def donem_sirasi(donem: str) -> int:
+    yil, ay = (int(p) for p in donem.split("/")[:2])
+    return yil * 12 + ay
+
+
+# Açıklama takvimi: ilk bilançolar çeyrek bittikten ~3,5 hafta sonra geliyor,
+# yoğunluk 90. güne kadar sürüyor (yıl sonu tabloları daha geç).
+ILK_ACIKLAMA_GUN = 25
+SEZON_SONU_GUN = 100
+SEZON_ARALIK_GUN = 3
+SEZON_DISI_ARALIK_GUN = 14
+
+
+def yeni_donem_bekleniyor(kayit: dict, now: float) -> bool:
+    """
+    Kaydın son dönemi biten son çeyrekten ESKİ ve yeniden sormanın vakti gelmiş mi?
+
+    NEDEN VAR — ölçüldü (27 Ara 2026): 559 kaydın HEPSİ Eylül'de çekilmişti ve
+    hiçbirinde 2026/9 yoktu. Artımlı turun ölçütü "dosya var mı, kural sürümü
+    güncel mi" idi; dosyası olan şirkete bir daha HİÇ gidilmiyordu. Tur her
+    gün yeşil bitip "606 sembolün hepsi zaten var" diyordu. F/K gibi oranlar
+    güncel fiyatı yarım yıllık kârla hesapladı.
+
+    Aralık (3 / 14 gün) son DENEMEYE göre: açıklamayan şirket her turda değil,
+    sezonda üç günde bir soruluyor. Yalnızca yıllık tablo veren şirketler
+    sezon dışında iki haftada bir.
+    """
+    donemler = kayit.get("periods") or []
+    if not donemler:
+        return False
+    beklenen = son_biten_donem(now)
+    if donem_sirasi(donemler[-1]) >= donem_sirasi(beklenen):
+        return False
+    gecen = (now - ceyrek_sonu(beklenen)) / GUN
+    if gecen < ILK_ACIKLAMA_GUN:
+        # Yeni çeyrek henüz açıklanmaz; ama bir ÖNCEKİ çeyrek de eksikse sor.
+        yil, ay = (int(p) for p in beklenen.split("/")[:2])
+        onceki = f"{yil - 1}/12" if ay == 3 else f"{yil}/{ay - 3}"
+        if donem_sirasi(donemler[-1]) >= donem_sirasi(onceki):
+            return False
+    try:
+        son = max(float(kayit.get("fetched") or 0), float(kayit.get("checked") or 0))
+    except (TypeError, ValueError):
+        son = 0.0
+    aralik = SEZON_ARALIK_GUN if gecen <= SEZON_SONU_GUN else SEZON_DISI_ARALIK_GUN
+    return now - son >= aralik * GUN
+
+
+def birlestir(eski: dict | None, yeni: dict) -> dict:
+    """
+    Yeni kaydı eskisinin ÜSTÜNE koyar; yenide olmayan dönemler eskisinden gelir.
+
+    Kütüphane yılları tek tek istiyor ve bir yıl alınamazsa hatayı YUTUP o yılı
+    atlıyor. Ölçüldü: 559 kaydın 28'inde ortadan yıllar eksikti (THYAO'da
+    2019, 2021, 2022). Düz üstüne yazmak, bugün eksik gelen yılı dün tam olan
+    kayıttan da silerdi. Aynı dönem ikisinde de varsa YENİSİ geçerli (enflasyon
+    düzeltmesi geçmiş dönemi değiştirebiliyor); yeni değer boşsa eskisi kalır.
+
+    Yalnızca aynı ayıklama sürümü ve aynı şablon birleşiyor.
+    """
+    if (
+        not eski
+        or eski.get("v") != EXTRACT_VERSION
+        or eski.get("group") != yeni.get("group")
+        or not eski.get("periods")
+    ):
+        return yeni
+    donemler = sorted(set(eski["periods"]) | set(yeni["periods"]), key=donem_sirasi)
+    ei = {d: i for i, d in enumerate(eski["periods"])}
+    yi = {d: i for i, d in enumerate(yeni["periods"])}
+
+    def deger(kayit: dict, alan: str, i: int | None):
+        seri = (kayit.get("fields") or {}).get(alan) or []
+        return seri[i] if i is not None and i < len(seri) else None
+
+    alanlar: dict[str, list] = {}
+    for alan in FIELDS:
+        dizi = []
+        for d in donemler:
+            y = deger(yeni, alan, yi.get(d))
+            dizi.append(y if y is not None else deger(eski, alan, ei.get(d)))
+        alanlar[alan] = dizi
+    return {
+        **yeni,
+        "periods": donemler,
+        "fields": alanlar,
+        "missing": [a for a in FIELDS if all(v is None for v in alanlar[a])],
+    }
+
+
+def kayit_oku(out_dir: Path, sembol: str) -> dict | None:
+    try:
+        o = json.loads((out_dir / f"{sembol}.json").read_text(encoding="utf-8"))
+        return o if isinstance(o, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def denendi_damgasi(out_dir: Path, sembol: str, now: float) -> bool:
+    """
+    Kaydı OLAN sembol bu turda alınamadı: kayıt duruyor, yalnızca "denendi"
+    damgası yazılıyor. Yoksa alınamayan sembol "en eski" kalıp her turun başına
+    geçer ve bütçeyi yer. Kayıt varsa True.
+    """
+    o = kayit_oku(out_dir, sembol)
+    if not o or not o.get("periods"):
+        return False
+    (out_dir / f"{sembol}.json").write_text(
+        json.dumps({**o, "checked": int(now)}, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    return True
+
+
 def pending_symbols(
     symbols: list[str],
     out_dir: Path,
     force_all: bool = False,
     failures: dict[str, int] | None = None,
     nostatement: set[str] | None = None,
+    now: float | None = None,
 ) -> list[str]:
     """
     Yeniden çekilmesi gereken semboller (FORCE_ALL ile hepsi).
 
     "Gereken" = dosyası yok, YA DA dosyası eski bir `EXTRACT_VERSION` ile
-    yazılmış. İkincisi olmadan ayıklama kuralı düzeltmeleri mevcut kayıtlara
+    yazılmış, YA DA yeni bir bilanço dönemi bekleniyor (`yeni_donem_bekleniyor`).
+    İkincisi olmadan ayıklama kuralı düzeltmeleri mevcut kayıtlara
     hiç ulaşmıyordu (bkz. EXTRACT_VERSION notu).
 
     Üst üste `MAX_ATTEMPTS` kez başarısız olan sembol listeden düşüyor.
@@ -1361,12 +1551,10 @@ def pending_symbols(
     """
     fails = failures or {}
     yok = nostatement or set()
+    an = time.time() if now is None else now
 
     def kayit(sembol: str) -> dict | None:
-        try:
-            return json.loads((out_dir / f"{sembol}.json").read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return None
+        return kayit_oku(out_dir, sembol)
 
     # EN ESKİ TAZELENEN ÖNCE. Sıra giriş sırası olduğu sürece tazeleme
     # YAKINSAMIYORDU: bütçe 559 sembolün yarısına yetiyor ve her tur aynı
@@ -1385,7 +1573,7 @@ def pending_symbols(
     def damga(sembol: str) -> float:
         o = kayit(sembol)
         try:
-            return float((o or {}).get("fetched") or 0)
+            return max(float((o or {}).get("fetched") or 0), float((o or {}).get("checked") or 0))
         except (TypeError, ValueError):
             return 0.0
 
@@ -1426,10 +1614,15 @@ def pending_symbols(
     def atlanir(sembol: str) -> bool:
         return sembol in yok and not eskiKayitVar(sembol)
 
-    return sorted(
-        (s for s in symbols if bayat(s) and fails.get(s, 0) < MAX_ATTEMPTS and not atlanir(s)),
-        key=damga,
-    )
+    def gerekli(sembol: str) -> bool:
+        if bayat(sembol):
+            return fails.get(sembol, 0) < MAX_ATTEMPTS and not atlanir(sembol)
+        # Kaydı güncel kuralla yazılmış: tek soru yeni dönem çıktı mı. Başarısızlık
+        # sayacı burada VETO ETMİYOR; hızı `checked` damgası sınırlıyor.
+        o = kayit(sembol)
+        return bool(o) and yeni_donem_bekleniyor(o, an)
+
+    return sorted((s for s in symbols if gerekli(s)), key=damga)
 
 
 def records_on_disk(out_dir: Path) -> list[dict]:
@@ -1658,6 +1851,9 @@ def build_all(
     i = 0
     for symbol, (record, sonuc) in _fetch_stream(pending, fetch, workers, should_stop):
         i += 1
+        if not record and denendi_damgasi(out_dir, symbol, time.time()):
+            failed += 1
+            continue
         if not record:
             # "Kaynakta veri yok" kalıcı bir yargı: sembol bir daha hiç
             # denenmiyor. Arayüz bu listeyi okuyor ama TEK BAŞINA "tablo
@@ -1689,6 +1885,7 @@ def build_all(
         # sonra bile eski sayaç sembolü gereksiz yere listeden düşürürdü.
         if failures.pop(symbol, None) is not None:
             write_failures(failures, out_dir)
+        record = birlestir(kayit_oku(out_dir, symbol), {**record, "v": EXTRACT_VERSION})
         # AYIKLAMA SÜRÜMÜ, diske yazan TEK noktada veriliyor. Ayıklayıcının
         # içinde damgalamak yetmiyordu: kaydı üreten her yol oradan geçmiyor
         # ve damgasız dosya artımlı turda "güncel" sayılırdı.
@@ -1705,6 +1902,9 @@ def build_all(
             ),
             encoding="utf-8",
         )
+        # Tazelenen sembolün ESKİ kaydı listeden düşüyor: `write_snapshot` sembol
+        # başına son yazanı alıyor ama kapsam sayımı iki kez saymamalı.
+        records = [r for r in records if r.get("symbol") != symbol]
         records.append(record)
         fetched += 1
         if i % every == 0:
@@ -1724,7 +1924,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--limit", type=int, default=None, help="ilk N sembol (deneme için)")
     ap.add_argument("--start-year", type=int, default=2015)
-    ap.add_argument("--end-year", type=int, default=2026)
+    # SABİT YIL DEĞİL: burada `2026` yazılıydı ve 1 Ocak'ta yeni yılın
+    # tabloları hiç istenmeyecekti.
+    ap.add_argument("--end-year", type=int, default=time.gmtime().tm_year)
     ap.add_argument(
         "--only",
         default=os.environ.get("FUND_ONLY", ""),
@@ -1770,7 +1972,17 @@ def main() -> None:
         pending = only
         print(f"[fund] hedefli çalıştırma: {', '.join(pending)} (atlama listesi yok sayıldı)")
     else:
-        pending = pending_symbols(symbols, OUT, force_all, failures, nostatement)
+        # HAFTADA BİR atlama listeleri yok sayılıyor. İki yargı da kalıcıydı:
+        # halka açıldığında henüz tablosu olmayan şirket "tablosuz" işaretlenip
+        # bir daha hiç sorulmuyordu. Endeks ve fonlar listede kalıyor.
+        if time.gmtime().tm_wday == 0:
+            from pack_data import hisse_disi
+
+            failures_simdi: dict[str, int] = {}
+            tablosuz_simdi = nostatement & hisse_disi("bist")
+        else:
+            failures_simdi, tablosuz_simdi = failures, nostatement
+        pending = pending_symbols(symbols, OUT, force_all, failures_simdi, tablosuz_simdi)
         atlanan = sorted(s for s, c in failures.items() if c >= MAX_ATTEMPTS)
         if atlanan:
             # Adları da basılıyor: bu liste bir kör nokta. İki kez ısırdı —
@@ -1788,10 +2000,10 @@ def main() -> None:
                 "(endeks/fon/varant), atlanıyor"
             )
     if not pending:
-        print(f"[fund] {len(symbols)} sembolün hepsi zaten var (FORCE_ALL ile tazelenir)")
+        print(f"[fund] {len(symbols)} sembol: eksik ya da yeni dönemi beklenen kayıt yok")
     else:
         print(
-            f"[fund] {len(pending)}/{len(symbols)} sembol eksik, "
+            f"[fund] {len(pending)}/{len(symbols)} sembol eksik ya da yeni dönemi bekleniyor, "
             f"{max(1, args.workers)} eşzamanlı indiriliyor"
         )
 
