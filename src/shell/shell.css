@@ -1132,6 +1132,19 @@
   color: var(--text-secondary);
   font-size: var(--fs-sm);
 }
+.pf__olaylar {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.pf__secim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
 .pf__scenarios {
   width: 100%;
   border-collapse: collapse;

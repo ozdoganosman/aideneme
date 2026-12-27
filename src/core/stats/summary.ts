@@ -1,5 +1,5 @@
 import { trDay } from '../format/date';
-import { inflationAvgAnnual } from '../data/inflation';
+import { inflationFactor } from '../data/inflation';
 import type { Candles } from '../data/types';
 
 /**
@@ -117,8 +117,10 @@ export function cagr(c: Candles): number {
 export function realCagr(c: Candles): number {
   const nominal = cagr(c);
   if (!Number.isFinite(nominal)) return NaN;
-  const inflation = inflationAvgAnnual(c.time, c.length);
-  return ((1 + nominal / 100) / (1 + inflation / 100) - 1) * 100;
+  const bas = c.time[0];
+  const son = c.time[c.length - 1];
+  const yillik = inflationFactor(bas, son) ** ((YEAR_DAYS * DAY) / (son - bas));
+  return ((1 + nominal / 100) / yillik - 1) * 100;
 }
 
 export interface SummaryOptions {

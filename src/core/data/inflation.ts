@@ -1,73 +1,70 @@
-// Turkey annual CPI (TÜFE) inflation, year-over-year % — official TÜİK year-end
-// figures. 2025–2026 are estimates near the data cutoff (disinflation period).
-//
-// Used to model the CASH leg of a strategy: when a strategy is flat, the idle
-// money isn't dead — it keeps pace with inflation (e.g. an inflation-linked
-// deposit), so the strategy competes with Buy & Hold on a realistic footing.
-// Rates are applied PER YEAR (the bar's calendar year), not a flat constant.
-const TUFE: Record<number, number> = {
+import tufe from './tufe.json';
+
+/**
+ * TÜFE — resmî aylık veriden (TÜİK, TCMB yayını; üretici: scripts/build_tufe.py).
+ *
+ * Önceden burada elle yazılmış YILLIK bir tablo vardı ve son iki satırı
+ * tahmindi (2025: %32, 2026: %26). Resmî veri 2025 için %30,89; 2026'nın ilk 11
+ * ayı tek başına %28,92. Reel getiriler bu tabloya dayanıyordu.
+ *
+ * İki uçta resmî aylık oran yok:
+ *  - Son yayımlanan aydan sonrası: son 12 ayın ortalama hızı. TÜFE ertesi ayın
+ *    başında açıklandığı için bu normalde birkaç hafta. Ekran bunu söylüyor
+ *    (`TUFE_SON_AY`).
+ *  - 2005 öncesi: yıl sonu oranı, yılın aylarına eşit dağıtılmış.
+ */
+const AYLAR = tufe.aylar as unknown as Record<string, [yillik: number, aylik: number]>;
+
+const YILLIK_2005_ONCESI: Record<number, number> = {
   2000: 39.0,
   2001: 68.5,
   2002: 29.7,
   2003: 18.36,
   2004: 9.35,
-  2005: 7.72,
-  2006: 9.65,
-  2007: 8.39,
-  2008: 10.06,
-  2009: 6.53,
-  2010: 6.4,
-  2011: 10.45,
-  2012: 6.16,
-  2013: 7.4,
-  2014: 8.17,
-  2015: 8.81,
-  2016: 8.53,
-  2017: 11.92,
-  2018: 20.3,
-  2019: 11.84,
-  2020: 14.6,
-  2021: 36.08,
-  2022: 64.27,
-  2023: 64.77,
-  2024: 44.38,
-  2025: 32.0, // estimate
-  2026: 26.0, // estimate (year in progress)
 };
 
-const YEARS = Object.keys(TUFE).map(Number).sort((a, b) => a - b);
-const MIN_Y = YEARS[0];
-const MAX_Y = YEARS[YEARS.length - 1];
+const GUN = 86400;
+const anahtar = (yil: number, ay0: number) => `${yil}-${String(ay0 + 1).padStart(2, '0')}`;
 
-// Annual inflation % for a year, clamped to the table's range for out-of-range
-// dates (older history → earliest known year; future → latest estimate).
-export function inflationAnnualPct(year: number): number {
-  if (year <= MIN_Y) return TUFE[MIN_Y];
-  if (year >= MAX_Y) return TUFE[MAX_Y];
-  return TUFE[year] ?? TUFE[MAX_Y];
+/** Resmî oranı yayımlanmış son ay: "2026-11". */
+export const TUFE_SON_AY = Object.keys(AYLAR).sort().at(-1)!;
+
+const SON_HIZ = 1 + AYLAR[TUFE_SON_AY][0] / 100;
+
+/** Bir ayın fiyat çarpanı (1,0111 = o ay %1,11). */
+export function aylikCarpan(yil: number, ay0: number): number {
+  const resmi = AYLAR[anahtar(yil, ay0)];
+  if (resmi) return 1 + resmi[1] / 100;
+  const yillik = yil < 2005 ? 1 + YILLIK_2005_ONCESI[Math.max(2000, yil)] / 100 : SON_HIZ;
+  return yillik ** (1 / 12);
 }
 
-// Per-bar, per-CALENDAR-day inflation rate aligned to `time` (unix seconds):
-// the daily rate that compounds to that year's annual TÜFE over a full year.
-export function inflationDailyRates(time: ArrayLike<number>, n: number): Float64Array {
-  const out = new Float64Array(n);
-  const cache = new Map<number, number>();
-  for (let i = 0; i < n; i++) {
-    const y = new Date(time[i] * 1000).getUTCFullYear();
-    let d = cache.get(y);
-    if (d === undefined) {
-      d = Math.pow(1 + inflationAnnualPct(y) / 100, 1 / 365.25) - 1;
-      cache.set(y, d);
+/**
+ * İki an arasındaki birikimli TÜFE çarpanı (1,42 = fiyatlar %42 arttı).
+ * Ay içinde oran günlere eşit dağıtılıyor.
+ */
+export function inflationFactor(fromUnix: number, toUnix: number): number {
+  if (!(toUnix > fromUnix)) return 1;
+  let log = 0;
+  const bas = new Date(fromUnix * 1000);
+  let yil = bas.getUTCFullYear();
+  let ay = bas.getUTCMonth();
+  for (;;) {
+    const ayBasi = Date.UTC(yil, ay, 1) / 1000;
+    if (ayBasi >= toUnix) break;
+    const ayGunu = new Date(Date.UTC(yil, ay + 1, 0)).getUTCDate();
+    const sure = Math.min(toUnix, ayBasi + ayGunu * GUN) - Math.max(fromUnix, ayBasi);
+    log += (Math.log(aylikCarpan(yil, ay)) * sure) / (ayGunu * GUN);
+    if (++ay === 12) {
+      ay = 0;
+      yil++;
     }
-    out[i] = d;
   }
-  return out;
+  return Math.exp(log);
 }
 
-// Bar-weighted average annual inflation over the candles' span (for the UI hint).
-export function inflationAvgAnnual(time: ArrayLike<number>, n: number): number {
-  if (n < 1) return 0;
-  let s = 0;
-  for (let i = 0; i < n; i++) s += inflationAnnualPct(new Date(time[i] * 1000).getUTCFullYear());
-  return s / n;
+/** Verilen ana kadarki hesapta resmî oranı henüz çıkmamış ay var mı? */
+export function tufeTahminli(toUnix: number): boolean {
+  const [y, a] = TUFE_SON_AY.split('-').map(Number);
+  return toUnix > Date.UTC(y, a, 1) / 1000;
 }

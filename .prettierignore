@@ -22,7 +22,9 @@ src/core/indicators/calc.ts
 src/core/indicators/customStrategy.ts
 src/core/indicators/patterns.ts
 src/core/indicators/stats.ts
-src/core/data/inflation.ts
 src/core/data/resample.ts
 src/core/data/synthetic.ts
 src/core/data/types.ts
+
+# Üretilen veri (scripts/build_tufe.py).
+src/core/data/tufe.json

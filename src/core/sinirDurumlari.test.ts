@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyCandles } from './data/types';
-import { inflationAnnualPct, inflationAvgAnnual, inflationDailyRates } from './data/inflation';
+import { TUFE_SON_AY, aylikCarpan, inflationFactor, tufeTahminli } from './data/inflation';
 import { isSnapshot } from './fundamentals/types';
 import { olcutTanimi, type GostergeOlcutu } from './screen/indikatorOlcut';
 import { flowByCluster, summarizePulse, type PulseRow } from './screen/pulse';
@@ -117,14 +117,30 @@ describe('boş ve bozuk girdi', () => {
     expect(drawdown(c)).toEqual({ max: 0, current: 0 });
   });
 
-  it('enflasyon: tablo dışındaki yıllar uca kenetleniyor', () => {
-    expect(inflationAnnualPct(1900)).toBe(inflationAnnualPct(1901));
-    expect(inflationAnnualPct(2900)).toBe(inflationAnnualPct(2901));
-    expect(inflationAvgAnnual([], 0)).toBe(0);
-    const t = [Date.UTC(2020, 5, 1) / 1000, Date.UTC(2020, 5, 2) / 1000];
-    const g = inflationDailyRates(t, 2);
-    expect(g[0]).toBe(g[1]);
-    expect(((1 + g[0]) ** 365.25 - 1) * 100).toBeCloseTo(inflationAnnualPct(2020), 6);
+  it('enflasyon: resmî yıllık oranlar aylık zincirden çıkıyor', () => {
+    const yil = (y: number) =>
+      (inflationFactor(Date.UTC(y, 0, 1) / 1000, Date.UTC(y + 1, 0, 1) / 1000) - 1) * 100;
+    // TÜİK yıl sonu oranları; elle yazılmış eski tablo 2025 için %32 diyordu.
+    expect(yil(2022)).toBeCloseTo(64.27, 1);
+    expect(yil(2024)).toBeCloseTo(44.38, 1);
+    expect(yil(2025)).toBeCloseTo(30.89, 1);
+    // 2005 öncesi yıllık tablodan, daha eskisi 2000'e kenetli.
+    expect(yil(2003)).toBeCloseTo(18.36, 6);
+    expect(yil(1990)).toBeCloseTo(39, 6);
+  });
+
+  it('enflasyon: ay içi parçalar bütünü veriyor, yayımlanmamış ay işaretleniyor', () => {
+    const t = (y: number, a: number, g: number) => Date.UTC(y, a, g) / 1000;
+    const butun = inflationFactor(t(2024, 0, 10), t(2025, 5, 20));
+    const parca =
+      inflationFactor(t(2024, 0, 10), t(2024, 7, 3)) *
+      inflationFactor(t(2024, 7, 3), t(2025, 5, 20));
+    expect(parca).toBeCloseTo(butun, 10);
+
+    const [y, a] = TUFE_SON_AY.split('-').map(Number);
+    expect(tufeTahminli(t(y, a, 1))).toBe(false);
+    expect(tufeTahminli(t(y, a, 2))).toBe(true);
+    expect(aylikCarpan(2900, 0)).toBeGreaterThan(1);
   });
 });
 

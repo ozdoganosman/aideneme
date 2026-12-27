@@ -1,24 +1,4 @@
-import { inflationDailyRates } from '../data/inflation';
-
-const DAY = 86400;
-
-/**
- * İki tarih arasındaki birikimli TÜFE çarpanı (1,42 = fiyatlar %42 arttı).
- *
- * TL portföyünde nominal getiri tek başına yanıltıcıdır: %60 kazanç, %65
- * enflasyonda satın alma gücü KAYBIDIR. Reel getiri bu çarpanla düzeltilir.
- */
-export function inflationFactor(fromUnix: number, toUnix: number): number {
-  if (!(toUnix > fromUnix)) return 1;
-  const days = Math.max(1, Math.round((toUnix - fromUnix) / DAY));
-  const time = new Float64Array(days);
-  for (let i = 0; i < days; i++) time[i] = fromUnix + i * DAY;
-
-  const rates = inflationDailyRates(time, days);
-  let factor = 1;
-  for (let i = 0; i < days; i++) factor *= 1 + rates[i];
-  return factor;
-}
+import { inflationFactor } from '../data/inflation';
 
 /** Nominal getiriyi (%) reel getiriye çevirir. */
 export function realReturnPct(nominalPct: number, fromUnix: number, toUnix: number): number {
@@ -72,8 +52,11 @@ export function realReturnOfLots(
   currentValue: number,
   lots: readonly MaliyetLotu[],
   toUnix: number,
+  /** Alınan temettüler; her biri kendi gününden bugünkü paraya çevrilir. */
+  temettuler: readonly { date: number; amount: number }[] = [],
 ): number {
   const taban = realCostBasis(lots, toUnix);
   if (!(taban > 0) || !Number.isFinite(currentValue)) return NaN;
-  return (currentValue / taban - 1) * 100;
+  const temettu = temettuler.reduce((t, d) => t + d.amount * inflationFactor(d.date, toUnix), 0);
+  return ((currentValue + temettu) / taban - 1) * 100;
 }

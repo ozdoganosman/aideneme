@@ -8,6 +8,8 @@
  * Saf: tarih/ağ/DOM yok, her şey girdiden türetilir.
  */
 
+import type { Olay } from './sermaye';
+
 export type Side = 'buy' | 'sell';
 
 export interface Txn {
@@ -44,8 +46,21 @@ export interface Position {
   realizedPnl: number;
   /** Ödenen toplam komisyon. */
   fees: number;
+  /** Bu sembolden alınan toplam net temettü. */
+  dividends: number;
+  /**
+   * Hâlâ elde olan hisselere düşen net temettüler, tarihiyle. Satışta orantılı
+   * azalıyor: satılan hissenin temettüsü açık pozisyonun getirisi değil.
+   */
+  acikTemettu: { date: number; amount: number }[];
   firstDate: number;
   lastDate: number;
+}
+
+/** Deftere işlenmiş bir temettü ya da bedelsiz. */
+export interface IslenenOlay extends Olay {
+  /** Temettüde net tutar, bedelsizde gelen hisse adedi. */
+  miktar: number;
 }
 
 export interface Ledger {
@@ -53,21 +68,54 @@ export interface Ledger {
   /** Kapanmış dahil tüm sembollerin gerçekleşen toplamı. */
   realizedPnl: number;
   fees: number;
+  /** Alınan net temettülerin toplamı. */
+  dividends: number;
+  /** Uygulanan temettü ve bedelsizler, eskiden yeniye. */
+  olaylar: IslenenOlay[];
   /** Portföye giren (+) / çıkan (−) nakit akışları, IRR için. */
   cashFlows: { date: number; amount: number }[];
   /** Satılamayan (elde olmayan) hisse satışı gibi tutarsızlıklar. */
   warnings: string[];
 }
 
-export function buildLedger(txns: Txn[]): Ledger {
+export function buildLedger(txns: Txn[], olaylar: readonly Olay[] = []): Ledger {
   const sorted = [...txns].sort((a, b) => a.date - b.date || a.id.localeCompare(b.id));
   const bySymbol = new Map<string, Position>();
   const cashFlows: { date: number; amount: number }[] = [];
   const warnings: string[] = [];
   let realized = 0;
   let fees = 0;
+  let dividends = 0;
+  const islenen: IslenenOlay[] = [];
+
+  // Aynı gün önce temettü (eski adetle), sonra bedelsiz; ikisi de o günün
+  // işlemlerinden önce: hak, bir önceki günün kapanışında elinde tutanın.
+  const bekleyen = [...olaylar].sort(
+    (a, b) => a.date - b.date || (a.tur === b.tur ? 0 : a.tur === 'temettu' ? -1 : 1),
+  );
+  let sira = 0;
+  const olaylariIsle = (tarih: number) => {
+    for (; sira < bekleyen.length && bekleyen[sira].date <= tarih; sira++) {
+      const o = bekleyen[sira];
+      const p = bySymbol.get(o.symbol);
+      if (!p || !(p.shares > 0)) continue;
+      const miktar = p.shares * o.deger;
+      if (o.tur === 'temettu') {
+        p.dividends += miktar;
+        p.acikTemettu.push({ date: o.date, amount: miktar });
+        dividends += miktar;
+        cashFlows.push({ date: o.date, amount: miktar });
+      } else {
+        // Toplam maliyet aynı, daha çok hisseye yayılıyor.
+        p.shares += miktar;
+        p.avgCost /= 1 + o.deger;
+      }
+      islenen.push({ ...o, miktar });
+    }
+  };
 
   for (const txn of sorted) {
+    olaylariIsle(txn.date);
     if (!(txn.shares > 0) || !(txn.price >= 0)) {
       warnings.push(`${txn.symbol}: geçersiz adet/fiyat (${txn.shares} @ ${txn.price}) atlandı.`);
       continue;
@@ -84,6 +132,8 @@ export function buildLedger(txns: Txn[]): Ledger {
         avgDate: txn.date,
         realizedPnl: 0,
         fees: 0,
+        dividends: 0,
+        acikTemettu: [],
         firstDate: txn.date,
         lastDate: txn.date,
       };
@@ -114,19 +164,26 @@ export function buildLedger(txns: Txn[]): Ledger {
       const pnl = sold * (txn.price - position.avgCost) - fee;
       position.realizedPnl += pnl;
       realized += pnl;
+      const kalan = position.shares > 0 ? 1 - sold / position.shares : 0;
+      for (const d of position.acikTemettu) d.amount *= kalan;
       position.shares -= sold;
       if (position.shares <= 1e-9) {
         position.shares = 0;
         position.avgCost = 0;
+        position.acikTemettu = [];
       }
       cashFlows.push({ date: txn.date, amount: sold * txn.price - fee });
     }
   }
 
+  olaylariIsle(Infinity);
+
   return {
     positions: [...bySymbol.values()].sort((a, b) => a.symbol.localeCompare(b.symbol, 'tr')),
     realizedPnl: realized,
     fees,
+    dividends,
+    olaylar: islenen,
     cashFlows,
     warnings,
   };

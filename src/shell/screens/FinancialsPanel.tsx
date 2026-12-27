@@ -18,6 +18,7 @@ import { dataClient } from '../../data-client/client';
 import { fundamentalsClient } from '../../data-client/fundamentals';
 import { sectorsClient } from '../../data-client/sectors';
 import type { Market } from '../../data-client/markets';
+import { trDay } from '../../core/format/date';
 import type { Candles } from '../../core/data/types';
 import { LineChart } from '../chart/LineChart';
 import { BarSeries } from '../chart/BarSeries';
@@ -678,7 +679,14 @@ export function FinancialsPanel({ market, symbol, price, candles }: Props) {
         <section className="fin__panel" aria-label="Şirket detayları">
           <header>
             <h3>Şirket detayları</h3>
-            {row ? <span className="desk__muted">bilanço dönemi {row.period}</span> : null}
+            {row ? (
+              <span className="desk__muted">
+                bilanço dönemi {row.period}
+                {fin?.gelis?.[row.period]
+                  ? `, ${trDay(fin.gelis[row.period].geldi)} tarihinde bize ulaştı`
+                  : ''}
+              </span>
+            ) : null}
           </header>
           <dl className="fin__detay">
             <div>
