@@ -1,0 +1,54 @@
+name: kaynak-denemesi
+
+# Üretici betikleri GERÇEK kaynaklara karşı koşturur, HİÇBİR ŞEY YAYIMLAMAZ.
+# Self-test'ler ağsız; "kaynak hâlâ cevap veriyor ve biçimi tutuyor mu" sorusu
+# yalnızca burada, birleştirmeden önce cevaplanıyor.
+on:
+  push:
+    branches-ignore: [main, gh-pages]
+    paths:
+      - 'scripts/build_index_yedek.py'
+      - 'scripts/build_crypto.py'
+      - 'scripts/build_us.py'
+      - 'scripts/veri_bekcisi.py'
+      - 'scripts/pack_data.py'
+      - '.github/workflows/kaynak-denemesi.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaynak-denemesi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Yayındaki veriyi al ve paketten aç
+        run: |
+          git clone -q --depth 1 -b gh-pages "https://github.com/${GITHUB_REPOSITORY}.git" _site
+          mkdir -p public && cp -r _site/data public/data
+          python scripts/pack_data.py --ac
+      - run: python -m pip install --quiet requests truststore yfinance pandas lxml html5lib
+      - name: Endeks yedeği
+        run: python scripts/build_index_yedek.py
+      - name: Kripto
+        env:
+          FORCE_ALL: '1'
+          CRYPTO_N: '100'
+        run: python scripts/build_crypto.py
+      - name: ABD hisse listesi
+        run: cd scripts && python -c "import build_us; print(len(build_us.load_constituents()), 'sembol')"
+      - name: Paketle
+        run: python scripts/pack_data.py --market all --bundle-bars 250 --verify
+      # Yayındaki veri zaten eskiyse kırmızı olabilir; burada bilgi amaçlı.
+      - name: Veri bekçisi
+        continue-on-error: true
+        run: python scripts/veri_bekcisi.py
