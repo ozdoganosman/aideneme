@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { trDay } from '../../core/format/date';
 import {
   Badge,
@@ -49,6 +49,7 @@ import {
 import { sectorsClient } from '../../data-client/sectors';
 import { dataClient } from '../../data-client/client';
 import type { FundamentalsSnapshot } from '../../core/fundamentals/types';
+import { BilancoNotu } from '../BilancoNotu';
 import { fundamentalsClient } from '../../data-client/fundamentals';
 import { MARKETS, MARKET_LABEL, type Market } from '../../data-client/markets';
 import { useAnalysis } from '../useAnalysis';
@@ -182,6 +183,12 @@ export default function ScreenerScreen({ state, push, replace }: Props) {
   const [activeSaved, setActiveSaved] = useState<string | null>(null);
   /** Veri paketinin kimliği: fark ancak paket DEĞİŞTİYSE anlamlı. */
   const [dataId, setDataId] = useState<{ id: string; generated: number } | null>(null);
+  /** Sektör kutuları: geniş ekranda açık, telefonda kapalı başlıyor. */
+  const [sektorAcik, setSektorAcik] = useState(
+    () => !(typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches),
+  );
+  const sektorToggle = (e: SyntheticEvent<HTMLDetailsElement>) =>
+    setSektorAcik(e.currentTarget.open);
   const [pickedSectors, setPickedSectors] = useState<string[]>(shared.state?.sectors ?? []);
 
   // Temel veri (finansal tablo anlık görüntüsü) — yoksa ekran teknik metriklerle
@@ -644,16 +651,21 @@ export default function ScreenerScreen({ state, push, replace }: Props) {
         ) : null}
 
         {sectors ? (
-          <fieldset className="screener__sectors">
-            <legend>
+          /*
+            KAPANABİLİR ve telefonda kapalı açılıyor: 27 sektör kutusu dar
+            ekranda ilk ekranın tamamını kaplıyor, kurallar ve sonuç ancak
+            kaydırınca görünüyordu. Seçim varken özet satırı söylüyor.
+          */
+          <details className="screener__sectors" open={sektorAcik} onToggle={sektorToggle}>
+            <summary>
               Sektör{' '}
               <span className="desk__muted">
                 {pickedSectors.length === 0
                   ? 'hepsi'
                   : `${pickedSectors.length} seçili · sektörü bilinmeyen semboller elenir`}
               </span>
-            </legend>
-            <div className="screener__chips">
+            </summary>
+            <div className="screener__chips" role="group" aria-label="Sektörler">
               {sectorNames(sectors).map((name) => {
                 const on = pickedSectors.includes(name);
                 return (
@@ -677,7 +689,7 @@ export default function ScreenerScreen({ state, push, replace }: Props) {
                 </Button>
               ) : null}
             </div>
-          </fieldset>
+          </details>
         ) : null}
 
         <div className="screener__rules">
@@ -923,9 +935,14 @@ export default function ScreenerScreen({ state, push, replace }: Props) {
               </span>
             ) : null}
             {snapshot ? (
-              <Badge tone="accent" title={snapshot.note}>
-                Temel veri: {Object.keys(snapshot.symbols).length} sembol
-              </Badge>
+              <>
+                <Badge tone="accent" title={snapshot.note}>
+                  Temel veri: {Object.keys(snapshot.symbols).length} sembol
+                </Badge>
+                {rules.some((r) => FUNDAMENTAL_METRIC_DEFS.some((d) => d.id === r.metric)) ? (
+                  <BilancoNotu snapshot={snapshot} />
+                ) : null}
+              </>
             ) : snapshotChecked ? (
               <span className="desk__muted">
                 Temel veri yok — çarpan filtreleri için <code>scripts/build_fundamentals.py</code>{' '}

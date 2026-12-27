@@ -291,6 +291,8 @@ export interface PulseResponse {
   type: 'pulse';
   rows: PulseRow[];
   summary: PulseSummary;
+  /** Son barı bir haftadan eski olduğu için sayılmayan semboller. */
+  bayat: string[];
   /** `rotationBars` istendiyse: sembol başına pencere toplamları. */
   windows?: WindowRow[];
   ms: number;

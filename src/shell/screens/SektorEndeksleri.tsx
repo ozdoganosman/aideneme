@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { EmptyState, Select, Skeleton, trNum, trPct } from '../../ui';
+import { Badge, EmptyState, Select, Skeleton, trNum, trPct } from '../../ui';
 import { Icon } from '../../ui/icons';
 import {
   ESLESME_ESIGI,
+  guncelAyir,
   resmiSektorunHisseleri,
   sektorGetirileri,
   sektorOzeti,
   sektorunHisseleri,
   type SektorEslesmesi,
-  type SektorGetirisi,
 } from '../../core/screen/sectorIndices';
 import type { SectorMap } from '../../core/screen/sectors';
 import { sectorsClient } from '../../data-client/sectors';
 import { dataClient } from '../../data-client/client';
+import type { ManifestEntry } from '../../core/data/pack';
+import { trDayIndex } from '../../core/format/date';
 import type { Market } from '../../data-client/markets';
 import type { Candles } from '../../core/data/types';
 import type { AnalysisClient } from '../../workers/analysisClient';
@@ -150,10 +152,34 @@ export function SektorEndeksleri({ market, onSelect, client }: Props) {
     };
   }, [market, client, resmi]);
 
-  const liste: SektorGetirisi[] = useMemo(
-    () => (seriler ? sektorGetirileri(seriler, bars) : []),
-    [seriler, bars],
-  );
+  /** Yedek kaynak işareti manifest'te; gelmezse işaret gösterilmez. */
+  const [kayitlar, setKayitlar] = useState<Record<string, ManifestEntry>>({});
+  useEffect(() => {
+    let iptal = false;
+    Promise.resolve()
+      .then(() => dataClient.manifest(market))
+      .then((m) => {
+        if (!iptal) setKayitlar(m.symbols);
+      })
+      .catch(() => {
+        if (!iptal) setKayitlar({});
+      });
+    return () => {
+      iptal = true;
+    };
+  }, [market]);
+
+  const { guncel: liste, eski } = useMemo(() => {
+    if (!seriler) return { guncel: [], eski: [] };
+    // Piyasa günü: paketteki en yeni endeks barı (XU100 her gün geliyor).
+    let gun = 0;
+    for (const c of seriler.values()) {
+      if (c.length > 0) gun = Math.max(gun, Math.floor(c.time[c.length - 1] / 86400));
+    }
+    return guncelAyir(sektorGetirileri(seriler, bars), gun);
+  }, [seriler, bars]);
+  const yedekler = liste.filter((s) => kayitlar[s.kod]?.k);
+  const tahminler = yedekler.filter((s) => kayitlar[s.kod].k === 'hisse');
   const ozet = useMemo(() => sektorOzeti(liste), [liste]);
 
   // Çubuk uzunluğu için ORTAK ölçek: en büyük mutlak getiri. Artı ve eksiyi
@@ -238,6 +264,15 @@ export function SektorEndeksleri({ market, onSelect, client }: Props) {
       {durum === 'hazir' && liste.length > 0 ? (
         <>
           {ozet ? <p className="sektor__ozet">{ozet}</p> : null}
+          <p className="sektor__ozet desk__muted">
+            Pencere {trDayIndex(Math.max(...liste.map((s) => s.sonGun)))} gününde bitiyor.
+            {yedekler.length > tahminler.length
+              ? ` ${yedekler.length - tahminler.length} endeksin son günleri İş Yatırım kapanışlarından (ana kaynak vermiyor).`
+              : ''}
+            {tahminler.length > 0
+              ? ` "Tahmin" işaretli ${tahminler.length} endekste resmî son günden sonrası, sektörün hisselerinden piyasa değeri ağırlığıyla hesaplandı.`
+              : ''}
+          </p>
           {/*
             KAPSAMA açıkça yazılıyor. Eşik yüksek olduğu için hisselerin
             küçük bir kısmı eşleşiyor; bunu söylemezsek "Bilişim — hiç hisse
@@ -293,7 +328,20 @@ export function SektorEndeksleri({ market, onSelect, client }: Props) {
                       s.ad
                     )}
                   </th>
-                  <td className="desk__muted">{s.kod}</td>
+                  <td className="desk__muted">
+                    {s.kod}
+                    {kayitlar[s.kod]?.k === 'hisse' ? (
+                      <>
+                        {' '}
+                        <Badge
+                          tone="warn"
+                          title={`${trDayIndex(kayitlar[s.kod].kb ?? s.sonGun)} gününden beri hisselerden hesaplanıyor`}
+                        >
+                          tahmin
+                        </Badge>
+                      </>
+                    ) : null}
+                  </td>
                   <td className={`is-num ${s.getiri >= 0 ? 'is-up' : 'is-down'}`}>
                     {trPct(s.getiri, 2, true)}
                   </td>
@@ -334,6 +382,22 @@ export function SektorEndeksleri({ market, onSelect, client }: Props) {
             </tbody>
           </table>
         </>
+      ) : null}
+      {durum === 'hazir' && eski.length > 0 ? (
+        <p className="sektor__ozet" role="note">
+          <strong>Güncel değil, sıralamaya alınmadı:</strong>{' '}
+          {[...new Set(eski.map((s) => s.sonGun))]
+            .sort((a, b) => b - a)
+            .map(
+              (g) =>
+                `son verisi ${trDayIndex(g)}: ${eski
+                  .filter((s) => s.sonGun === g)
+                  .map((s) => s.ad)
+                  .join(', ')}`,
+            )
+            .join('; ')}
+          .
+        </p>
       ) : null}
     </section>
   );

@@ -136,7 +136,15 @@ def hisse_disi(market_name: str) -> set[str]:
 # Sembol dosyası olmayan yardımcı JSON'lar.
 META_FILES = {
     "symbols.json", "quotes.json", "names.json", "spark.json",
-    "screener.json", "manifest.json",
+    "screener.json", "manifest.json", "strategies.json",
+    "sectors.json", "sectors-tani.json", "fx.json", "endeks-kaynak.json",
+}
+
+# YAYINDA KALACAK yardımcı JSON'lar. Sembol başına ham JSON'lar yayımlanmıyor:
+# 475 MB tutuyorlardı (yayının dörtte üçü) ve yalnızca kaldırılan eski arayüz
+# okuyordu. `symbols.json` bilanço taramasının sembol listesi.
+YAYIN_DOSYALARI = {
+    "sectors.json", "sectors-tani.json", "fx.json", "symbols.json", "endeks-kaynak.json",
 }
 
 
@@ -265,6 +273,67 @@ def encode_bundle(series: dict[str, list[tuple]], bars: int) -> bytes:
     return head + blob + b"\x00" * pad + _i32(axis) + b"".join(_f32(c) for c in cols)
 
 
+# ── geri açma ve yayın temizliği ─────────────────────────────────────────────
+
+def paketten_ac(market_dir: Path) -> int:
+    """
+    `.bin` serilerini üretici betiklerin beklediği ham JSON'a geri açar.
+
+    Yayında artık ham JSON yok; ama üreticiler "bugün alınamayan sembolün dünkü
+    verisi dursun" kuralını o dosyalarla uyguluyor. JSON'u OLAN sembole
+    dokunulmuyor. Değerler float32: 7 anlamlı basamağa yuvarlanıyor, böylece
+    aç-paketle turu aynı baytları veriyor.
+    """
+    pack = market_dir / "pack"
+    try:
+        semboller = json.loads((pack / "manifest.json").read_text(encoding="utf-8"))["symbols"]
+    except (OSError, json.JSONDecodeError, KeyError):
+        return 0
+    acilan = 0
+    for sembol, kayit in semboller.items():
+        hedef = market_dir / f"{sembol}.json"
+        if hedef.exists():
+            continue
+        try:
+            satirlar = decode_series((pack / kayit["f"]).read_bytes())
+        except (OSError, ValueError, struct.error) as e:
+            print(f"[pack] {sembol}: geri açılamadı ({e})", file=sys.stderr)
+            continue
+        k = lambda x: float(f"{x:.7g}")  # noqa: E731
+        hedef.write_text(
+            json.dumps(
+                {
+                    "data": [
+                        {"t": g * DAY, "o": k(o), "h": k(h), "l": k(lo), "c": k(c), "v": int(v)}
+                        for g, o, h, lo, c, v in satirlar
+                    ]
+                },
+                separators=(",", ":"),
+            ),
+            encoding="utf-8",
+        )
+        acilan += 1
+    return acilan
+
+
+def yayin_temizle(veri: Path) -> int:
+    """
+    Yayımlanacak ağaçtan ham JSON'ları siler; silinen bayt sayısını döner.
+
+    Paketi olmayan piyasaya DOKUNULMUYOR: orada ham JSON verinin tek kopyası.
+    """
+    bayt = 0
+    for market in MARKETS:
+        d = veri / market
+        if not (d / "pack" / "manifest.json").exists():
+            continue
+        for yol in d.glob("*.json"):
+            if yol.name not in YAYIN_DOSYALARI:
+                bayt += yol.stat().st_size
+                yol.unlink()
+    return bayt
+
+
 # ── üretim ───────────────────────────────────────────────────────────────────
 
 def series_files(market_dir: Path) -> list[Path]:
@@ -289,6 +358,10 @@ def pack_market(market_dir: Path, bundle_bars: int, verify: bool) -> dict | None
         "generated": int(__import__("time").time()),
         "symbols": {},
     }
+    try:
+        kaynak = json.loads((market_dir / "endeks-kaynak.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        kaynak = {}
     series: dict[str, list[tuple]] = {}
     endeksler = endeks_kumesi(market_dir.name)
     haric = hisse_disi(market_dir.name)
@@ -320,10 +393,20 @@ def pack_market(market_dir: Path, bundle_bars: int, verify: bool) -> dict | None
         # grafikte açılabilsin, kıyas için kullanılabilsin.
         if symbol.upper() in haric:
             manifest["symbols"][symbol]["e"] = 1
+        # `k` = son günler yedek kaynaktan ("isyatirim" ya da "hisse" tahmini),
+        # `kb` = o günlerin ilki. Arayüz bunu yazıyor.
+        if kaynak.get(symbol):
+            manifest["symbols"][symbol]["k"] = kaynak[symbol]["k"]
+            manifest["symbols"][symbol]["kb"] = kaynak[symbol]["bas"]
 
     if not series:
         print(f"[pack] {market_dir.name}: geçerli seri yok")
         return None
+
+    # Artık üretilmeyen sembolün eski serisi klasörde kalmasın.
+    for yol in out.glob("*.bin"):
+        if yol.stem not in series and not yol.name.startswith(("latest-", "endeks-")):
+            yol.unlink()
 
     # Paket = TARAMA EVRENİ. Endeksler dışarıda: hisse tarayan ekranlar
     # (tarayıcı, radar, nabız, strateji sıralaması) evrenini buradan alıyor.
@@ -449,6 +532,20 @@ def self_test(bundle_bars: int = 8) -> None:
                     assert abs(close - by_day[day][4]) <= abs(close) * 1e-6
                 else:
                     assert math.isnan(close), f"{symbol} {day}: boşluk NaN olmalı"
+
+        # GERİ AÇMA: ham JSON'lar silinip paketten kurulunca aynı baytlar çıkmalı.
+        once = {p.name: p.read_bytes() for p in (market / "pack").glob("*.bin")}
+        (market / "sectors.json").write_text("{}", encoding="utf-8")
+        assert yayin_temizle(Path(tmp)) > 0
+        assert sorted(p.name for p in market.glob("*.json")) == ["sectors.json"]
+        assert paketten_ac(market) == 2
+        assert paketten_ac(market) == 0, "var olan JSON ezilmemeli"
+        (market / "BBB.json").unlink()
+        (market / "endeks-kaynak.json").write_text('{"AAA":{"k":"hisse","bas":20005}}', encoding="utf-8")
+        m2 = pack_market(market, bundle_bars, verify=True)
+        assert (market / "pack" / "AAA.bin").read_bytes() == once["AAA.bin"]
+        assert not (market / "pack" / "BBB.bin").exists(), "düşen sembolün serisi kalmamalı"
+        assert m2["symbols"]["AAA"]["k"] == "hisse" and m2["symbols"]["AAA"]["kb"] == 20005
 
         endeks_self_test(bundle_bars)
         print("[pack] self-test tamam")
@@ -601,8 +698,19 @@ def main() -> None:
     ap.add_argument("--verify", action="store_true", help="yazılanı geri okuyup karşılaştır")
     ap.add_argument("--self-test", action="store_true", help="sentetik veriyle uçtan uca test")
     ap.add_argument("--write-fixture", metavar="DIZIN", help="TS testleri için örnek dosya üret")
+    ap.add_argument("--ac", action="store_true", help="eksik ham JSON'ları paketten geri aç")
+    ap.add_argument("--yayin-temizle", metavar="DIZIN", help="yayın ağacından ham JSON'ları sil")
     args = ap.parse_args()
 
+    if args.yayin_temizle:
+        bayt = yayin_temizle(Path(args.yayin_temizle))
+        print(f"[pack] yayından {bayt / 1e6:.0f} MB ham JSON çıkarıldı")
+        return
+    if args.ac:
+        for name in MARKETS:
+            if (DATA / name).is_dir():
+                print(f"[pack] {name}: {paketten_ac(DATA / name)} seri geri açıldı")
+        return
     if args.self_test:
         self_test()
         return

@@ -123,3 +123,75 @@ describe('kullanıcı kitaplığı', () => {
     expect(Object.keys(KITAPLIK).length).toBeGreaterThan(15);
   });
 });
+
+describe('reddedilen her girdi ALANINI söylüyor', () => {
+  const temel = { ad: 'A', parametreler: [], hesapla: () => [] };
+  const p = (ek: object) => ({ ...temel, parametreler: [{ ad: 'n', ...ek }] });
+
+  it.each<[string, unknown, RegExp]>([
+    ['ad boş', { ...temel, ad: '' }, /ad/],
+    ['kısa ad çok uzun', { ...temel, kisa: 'çok uzun bir kısa ad' }, /kisa/],
+    ['tanınmayan panel', { ...temel, panel: 'yan' }, /panel/],
+    ['parametreler dizi değil', { ...temel, parametreler: 3 }, /parametreler: dizi/],
+    [
+      'dokuz parametre',
+      { ...temel, parametreler: Array.from({ length: 9 }, (_, i) => ({ ad: `p${i}` })) },
+      /en çok 8/,
+    ],
+    ['parametre adı yok', { ...temel, parametreler: [{}] }, /parametreler\[0\]\.ad/],
+    ['etiket metin değil', p({ etiket: 5 }), /etiket/],
+    ['min sayı değil', p({ min: 'x' }), /min: sayı/],
+    ['max ≤ min', p({ min: 5, max: 5 }), /max, min'den büyük/],
+    ['ciktilar fonksiyon değil', { ...temel, ciktilar: [] }, /ciktilar: fonksiyon/],
+  ])('üstveri — %s', (_ad, ham, hata) => {
+    const r = ustveriDogrula(ham);
+    expect(r.tamam).toBe(false);
+    if (!r.tamam) expect(r.hata).toMatch(hata);
+  });
+
+  it('verilmeyen sınırlar varsayılana düşüyor; ayrı panel ve ondalık korunuyor', () => {
+    const r = ustveriDogrula({ ...p({ ondalik: true }), panel: 'ayri' });
+    expect(r.tamam && r.deger).toMatchObject({
+      panel: 'ayri',
+      parametreler: [{ min: 1, max: 1000, varsayilan: 1, ondalik: true, etiket: 'n' }],
+    });
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ['boş dizi', [], /boş olmayan/],
+    ['yedi seri', Array.from({ length: 7 }, () => ({})), /en çok 6/],
+    ['ad çok uzun', [{ ad: 'x'.repeat(30) }], /ciktilar\[0\]\.ad/],
+    ['etiket metin değil', [{ etiket: 1 }], /etiket/],
+    ['tanınmayan tür', [{ tur: 'pasta' }], /tur/],
+    ['tanınmayan renk', [{ token: 'mor' }], /token/],
+    ['taban sayı değil', [{ taban: 'x' }], /taban/],
+    ['tanınmayan ölçek', [{ olcek: 'metre' }], /olcek/],
+  ])('çıktı tanımı — %s', (_ad, ham, hata) => {
+    const r = cikisDogrula(ham, 'K');
+    expect(r.tamam).toBe(false);
+    if (!r.tamam) expect(r.hata).toMatch(hata);
+  });
+
+  it.each<[string, unknown, number, RegExp]>([
+    ['hiç dizi yok', [], 1, /en az bir/],
+    [
+      'seri sayısı tutmuyor',
+      [
+        [1, 2],
+        [1, 2],
+      ],
+      1,
+      /1 seri bekleniyordu, 2/,
+    ],
+    ['dizi değil', [5], 1, /dizi değil/],
+    ['uzunluk kayık', [[1, 2, 3]], 1, /uzunluğu 3, bar sayısı 2/],
+  ])('hesap sonucu — %s', (_ad, ham, seri, hata) => {
+    const r = ciktiDogrula(ham, 2, seri);
+    expect(r.tamam).toBe(false);
+    if (!r.tamam) expect(r.hata).toMatch(hata);
+  });
+
+  it('aşırı uzun kaynak reddediliyor', () => {
+    expect(kaynakTara('x'.repeat(20_001)).tamam).toBe(false);
+  });
+});

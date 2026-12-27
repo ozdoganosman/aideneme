@@ -76,3 +76,20 @@ describe('dağılım', () => {
     expect(Number.isNaN(d.min)).toBe(true);
   });
 });
+
+describe('ölçek → birim', () => {
+  it.each([
+    ['fiyat', 'price', 2],
+    ['fiyatFarki', 'price', 2],
+    ['yuzde', 'pct', 2],
+    ['yuzde0100', 'level', 2],
+    ['para', 'money', 0],
+    ['oran', 'ratio', 2],
+    // Bildirilmemiş ölçekte birim İDDİA EDİLMİYOR.
+    [undefined, 'level', 2],
+  ] as const)('%s → %s', (olcek, unit, decimals) => {
+    const t = kullaniciOlcutTanimi({ id: 'x', etiket: 'X', gosterge: 'G', olcek, sira: 0 }, {});
+    expect(t.unit).toBe(unit);
+    expect(t.decimals).toBe(decimals);
+  });
+});

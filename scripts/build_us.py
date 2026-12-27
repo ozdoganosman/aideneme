@@ -1,5 +1,5 @@
 """
-US (NYSE/NASDAQ büyük kaplar) veri üreticisi — S&P 500 + Nasdaq-100 listesini
+US (NYSE/NASDAQ büyük kaplar) veri üreticisi — S&P 500 listesini
 çeker, yfinance ile günlük OHLCV indirir ve public/data/us/ altına build_bist.py
 ile AYNI şemada statik JSON yazar. Tarayıcı kendi origin'inden okur.
 
@@ -48,7 +48,7 @@ def _valid(sym: str) -> bool:
 
 
 def load_constituents() -> dict:
-    """symbol -> company name. S&P 500 (datahub CSV) + Nasdaq-100 (Wikipedia)."""
+    """symbol -> company name. S&P 500 (datahub CSV)."""
     out: dict[str, str] = {}
     try:
         import pandas as pd
@@ -75,26 +75,9 @@ def load_constituents() -> dict:
         except Exception as e:  # noqa
             print("[us] S&P500 kaynak hata:", e)
 
-    try:
-        import pandas as pd
-        tabs = pd.read_html("https://en.wikipedia.org/wiki/Nasdaq-100")
-        added = 0
-        for t in tabs:
-            low = {str(c).lower(): c for c in t.columns}
-            tk = low.get("ticker") or low.get("symbol")
-            nm = low.get("company") or low.get("security") or low.get("name")
-            if not tk:
-                continue
-            for _, r in t.iterrows():
-                s = _norm(str(r[tk]))
-                if _valid(s):
-                    out.setdefault(s, str(r[nm]) if nm else s)
-                    added += 1
-            if added:
-                break
-        print(f"[us] Nasdaq-100 sonrası toplam: {len(out)} sembol")
-    except Exception as e:  # noqa
-        print("[us] Nasdaq-100 kaynak hata:", e)
+    # NASDAQ-100 LİSTESİ YOK. Wikipedia üç ay boyunca 403 verdi, tablo sonra
+    # sayfadan kalktı; borsanın kendi ucu CI'dan zaman aşımına uğruyor. Hiç
+    # çalışmayan bir kaynağı "S&P 500 + Nasdaq-100" diye duyurmak yanlıştı.
 
     if len(out) < 50:
         print("[us] kaynaklar yetersiz → CORE fallback")
@@ -153,6 +136,12 @@ def _quote(recs: list) -> dict:
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     names = load_constituents()
+    # ENDEKSTEN ÇIKAN ama yayında olan hisse de tazeleniyor: listeden düşen
+    # TTD, BLDR gibi hisseler işlem görürken burada donuyordu. Gerçekten
+    # kapanan şirket alınamaz, eski kaydı durur.
+    for path in OUT.glob("*.json"):
+        if _valid(path.stem):
+            names.setdefault(path.stem, path.stem)
     symbols = sorted(names.keys())
     total = len(symbols)
     force_all = os.environ.get("FORCE_ALL") == "1"

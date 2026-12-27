@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flowByCluster, pulseRow, summarizePulse, type PulseRow } from './pulse';
+import { flowByCluster, pulseRow, summarizePulse, windowRow, type PulseRow } from './pulse';
 import { DAY_SECONDS } from '../data/pack';
 import { emptyCandles, type Candles } from '../data/types';
 
@@ -214,5 +214,24 @@ describe('flowByCluster', () => {
     const flows = flowByCluster(rows, new Map([['A1', 0]]), 1);
     expect(flows).toHaveLength(1);
     expect(flows[0].symbols).toBe(1);
+  });
+});
+
+describe('windowRow — pencere toplamları', () => {
+  it('son N barı ve ONDAN ÖNCEKİ N barı ayrı topluyor', () => {
+    const r = windowRow('A', series([10, 10, 20, 20, 40], [1, 1, 2, 2, 3]), 2)!;
+    expect(r.value).toBe(20 * 2 + 40 * 3);
+    expect(r.prevValue).toBe(10 * 1 + 20 * 2);
+    expect(r.returnPct).toBeCloseTo(100, 10); // 20 → 40
+  });
+
+  it('önceki pencere EKSİKSE 0: yeni hisse "para akıyor" görünmesin', () => {
+    expect(windowRow('A', series([10, 20, 30]), 2)!.prevValue).toBe(0);
+  });
+
+  it('bar yetmiyorsa, pencere geçersizse ya da fiyat bozuksa null', () => {
+    expect(windowRow('A', series([10, 20]), 2)).toBeNull();
+    expect(windowRow('A', series([10, 20]), 0)).toBeNull();
+    expect(windowRow('A', series([0, 20, 30]), 2)).toBeNull();
   });
 });

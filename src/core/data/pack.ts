@@ -241,6 +241,12 @@ export interface ManifestEntry {
    * alan yok ve bu bir kusur değil, o sürümde eleme yapılmıyordu.
    */
   e?: number;
+  /**
+   * Son günleri YEDEK kaynaktan gelen endeks: "isyatirim" (resmî kapanış) ya da
+   * "hisse" (sektörün hisselerinden tahmin). `kb` o günlerin ilki.
+   */
+  k?: 'isyatirim' | 'hisse';
+  kb?: number;
 }
 
 export interface Manifest {

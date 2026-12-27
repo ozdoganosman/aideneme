@@ -1,21 +1,19 @@
-/// <reference types="vitest" />
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // base: './' so the built app works from any path (static hosting, CI artifact).
 //
-// Two entries during the rewrite:
-//   index.html → mevcut (legacy) uygulama, üretimde yayında kalır
-//   next.html  → yeni kabuk (tasarım sistemi + 7 ekran), Faz 2'de index'in yerini alır
+// İki giriş, AYNI uygulama: index.html kök adres; next.html paylaşılmış eski
+// bağlantılar kırılmasın diye duruyor (rapor ve tarama bağlantıları onu taşıyor).
 export default defineConfig({
   plugins: [react()],
   base: './',
   build: {
     rollupOptions: {
       input: {
-        index: resolve(__dirname, 'index.html'),
-        next: resolve(__dirname, 'next.html'),
+        index: fileURLToPath(new URL('index.html', import.meta.url)),
+        next: fileURLToPath(new URL('next.html', import.meta.url)),
       },
     },
   },
@@ -29,23 +27,7 @@ export default defineConfig({
       provider: 'v8',
       // Hedef ÇEKİRDEK katman: saf analiz kodu. Arayüz bileşenleri etkileşim
       // testleriyle ve uçtan uca akışlarla sınanıyor, satır kapsamıyla değil.
-      include: ['src/core/**'],
-      // DIŞARIDA BIRAKILANLAR ve nedenleri (gizlemek için değil, ölçüyü doğru
-      // şeye bakmak için):
-      //  - indicators/analysis.ts, backtest.ts, customStrategy.ts: eski
-      //    uygulamanın (index.html) strateji motoru. Yeni çekirdekteki
-      //    `core/backtest/` bunun yerini aldı; eskisi yeniden yazılmadı ve
-      //    uçtan uca akışlarla sınanıyor. Kapsamı docs'ta raporlanıyor (%0),
-      //    saklanmıyor.
-      //  - synthetic.ts: yalnızca demo/geliştirme verisi üretir.
-      // NOT: indikatörlerin kendisi (calc, rsi, patterns, stats) artık kapının
-      // İÇİNDE — testleri sonradan yazıldı.
-      exclude: [
-        'src/core/indicators/analysis.ts',
-        'src/core/indicators/backtest.ts',
-        'src/core/indicators/customStrategy.ts',
-        'src/core/data/synthetic.ts',
-      ],
+      include: ['src/core/**/*.ts'],
       reporter: ['text', 'json-summary'],
       // Eşik, ölçülen değerin hemen altında: geriye gidişi yakalar, ileriye
       // gitmeyi engellemez.

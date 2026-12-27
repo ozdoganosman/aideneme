@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { FUNDAMENTAL_METRIC_DEFS, withFundamentals } from './fundamentalMetrics';
+import { decodeBundle } from '../data/pack';
 import type { ScreenRow } from './metrics';
 
 /**
@@ -35,17 +36,19 @@ type Snapshot = { symbols: Record<string, unknown> };
 describe.skipIf(!KOK)('gerçek veride ölü filtre yok', () => {
   test('her temel ölçüt, tablosu olan sembollerin anlamlı bir kısmında hesaplanıyor', () => {
     const oku = (p: string) => JSON.parse(readFileSync(join(KOK!, p), 'utf-8'));
-    const tara = oku('bist/screener.json');
+    const ham = readFileSync(join(KOK!, 'bist/pack/latest-250.bin'));
+    const paket = decodeBundle(
+      ham.buffer.slice(ham.byteOffset, ham.byteOffset + ham.byteLength) as ArrayBuffer,
+    );
     const snapshot = oku('bist/fundamentals/snapshot.json') as Snapshot;
     const hepsi = existsSync(join(KOK!, 'bist/fundamentals/hepsi.json'))
       ? oku('bist/fundamentals/hepsi.json')
       : { symbols: {} };
 
-    const rows = tara.items.map((i: Record<string, unknown>) => ({
-      symbol: i.s as string,
-      name: i.n as string,
-      values: { last: i.p as number },
-    })) as unknown as ScreenRow[];
+    const rows = paket.names.map((symbol) => {
+      const c = paket.seriesOf(symbol);
+      return { symbol, values: { last: c?.length ? c.close[c.length - 1] : Number.NaN } };
+    }) as unknown as ScreenRow[];
 
     const sonuc = withFundamentals(rows, {
       snapshot: snapshot as never,

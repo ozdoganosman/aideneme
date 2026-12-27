@@ -52,6 +52,8 @@ import type { Financials, FundamentalsSnapshot } from '../../core/fundamentals/t
 import type { Market } from '../../data-client/markets';
 import type { AnalysisClient } from '../../workers/analysisClient';
 import { tercihOku, tercihYaz } from '../tercih';
+import { eskiIzlemeListesi } from '../eskiKayit';
+import { BilancoNotu } from '../BilancoNotu';
 
 interface Props {
   market: Market;
@@ -108,6 +110,17 @@ const SEKTOR_ANAHTARI = 'radar.sektor.v1';
 const GOSTERGE_ANAHTARI = 'radar.gosterge.v1';
 const KIYAS_ANAHTARI = 'radar.kiyas.v1';
 const KULLANICI_SECIM_ANAHTARI = 'radar.kullanici.v1';
+
+/**
+ * Kayıtlı izleme listeleri; hiç kaydedilmemişse kaldırılan eski arayüzdeki
+ * listeler (hepsi BIST'ti).
+ */
+function baslangicListeleri(): Listeler {
+  const kayitli = tercihOku<Listeler | null>(LISTE_ANAHTARI, null);
+  if (kayitli) return kayitli;
+  const eski = eskiIzlemeListesi();
+  return eski.length > 0 ? { bist: eski } : {};
+}
 
 /**
  * Varsayılan sütunlar.
@@ -338,7 +351,7 @@ export function Radar({
   const [sektorler, setSektorler] = useState<SectorMap | null>(null);
   const [tablolar, setTablolar] = useState<Map<string, Financials> | null>(null);
   const [hata, setHata] = useState<string | null>(null);
-  const [listeler, setListeler] = useState<Listeler>(() => tercihOku<Listeler>(LISTE_ANAHTARI, {}));
+  const [listeler, setListeler] = useState<Listeler>(baslangicListeleri);
   /**
    * İlk açılışta radar BOŞ gelmemeli.
    *
@@ -351,7 +364,7 @@ export function Radar({
   const [kapsam, setKapsam] = useState<Kapsam>(() => {
     const kayitli = tercihOku<Kapsam | null>(KAPSAM_ANAHTARI, null);
     if (kayitli === 'piyasa' || kayitli === 'liste') return kayitli;
-    return (tercihOku<Listeler>(LISTE_ANAHTARI, {})[market] ?? []).length > 0 ? 'liste' : 'piyasa';
+    return (baslangicListeleri()[market] ?? []).length > 0 ? 'liste' : 'piyasa';
   });
   const [sira, setSira] = useState<{ key: string; dir: 'asc' | 'desc' }>(() =>
     tercihOku(SIRA_ANAHTARI, { key: 'chg1', dir: 'desc' as const }),
@@ -1219,6 +1232,12 @@ export function Radar({
           <Icon name="close" size={16} />
         </IconButton>
       </header>
+
+      {snapshot && kurallar.some((r) => TEMEL_IDLER.has(r.metric)) ? (
+        <p className="radar__bilanco">
+          <BilancoNotu snapshot={snapshot} />
+        </p>
+      ) : null}
 
       {/*
         ZAMAN MAKİNESİ — "bu filtre o gün ne bulurdu, bulduğu ne yaptı?"

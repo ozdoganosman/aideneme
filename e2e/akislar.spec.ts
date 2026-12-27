@@ -83,18 +83,35 @@ test('nabız → tarayıcı: sektör satırı o sektör seçili taramayı açıy
   expect(decodeURIComponent(f.split('|')[3])).toBe(sector);
 });
 
-test('eski arayüz ile yeni kabuk birbirine bağlı', async ({ page }) => {
-  // Yeni kabuk ikinci bir giriş noktasında duruyor; bağlantı kopsa siteye
-  // gelen kullanıcı varlığını hiç öğrenemez.
-  await page.goto('/index.html', { waitUntil: 'networkidle' });
-  await page.getByRole('link', { name: 'Yeni arayüz' }).click();
-  await expect(page.locator('.shell-topbar')).toBeVisible();
-
-  await page.getByRole('link', { name: 'Eski arayüz' }).click();
-  await expect(page.locator('.toolbar')).toBeVisible();
+test('kök adres ve eski next.html bağlantısı aynı uygulamayı açıyor', async ({ page }) => {
+  // Eski arayüz kaldırıldı: kök adres artık bu uygulama. Paylaşılmış
+  // `next.html?…` bağlantıları da çalışmaya devam etmeli.
+  for (const sayfa of ['/index.html', '/', '/next.html']) {
+    await page.goto(`${sayfa}?m=bist&v=portfoy`, { waitUntil: 'networkidle' });
+    await expect(page.locator('.shell-topbar h1')).toHaveText('Portföy');
+  }
 });
 
-test('depolama kapalıyken iki arayüz de açılıyor', async ({ page }) => {
+test('eski arayüzün portföyü kaybolmuyor: soruluyor, eklenince defterde', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('borsaTxns')) return;
+    localStorage.setItem(
+      'borsaTxns',
+      JSON.stringify([
+        { id: 'a', t: 1700000000, symbol: 'THYAO', side: 'buy', qty: 7, price: 250 },
+      ]),
+    );
+  });
+  await open(page, 'v=portfoy');
+  await page.getByRole('button', { name: '1 işlemi ekle' }).click();
+  const ozet = page.getByRole('region', { name: 'Portföy özeti' });
+  await expect(ozet).toBeVisible();
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(ozet).toBeVisible();
+  await expect(page.getByRole('button', { name: '1 işlemi ekle' })).toHaveCount(0);
+});
+
+test('depolama kapalıyken uygulama açılıyor', async ({ page }) => {
   // Safari özel sekmesi taklidi: localStorage hem okumada hem yazmada istisna
   // fırlatıyor. Yayındaki uygulama bu durumda BOŞ SAYFA açıyordu.
   await page.addInitScript(() => {
@@ -114,32 +131,15 @@ test('depolama kapalıyken iki arayüz de açılıyor', async ({ page }) => {
     });
   });
 
-  await page.goto('/index.html', { waitUntil: 'networkidle' });
-  await expect(page.locator('.toolbar')).toBeVisible();
-  expect(await page.locator('canvas').count()).toBeGreaterThan(0);
+  await open(page, 'v=nabiz');
+  await expect(page.locator('.pulse__flows')).toBeVisible();
 
   await open(page, 'v=tarayici');
   await expect(page.locator('.ui-vtable')).toBeVisible();
 });
 
-test('hareket duyarlılığı iki arayüzde de onurlandırılıyor', async ({ page }) => {
-  // Yeni kabukta bu tercih zaten vardı, yayındaki uygulamada hiç yoktu:
-  // aynı kullanıcı iki arayüzde iki farklı davranış görüyordu.
+test('hareket duyarlılığı onurlandırılıyor', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/index.html', { waitUntil: 'networkidle' });
-  const eski = await page.evaluate(() => {
-    const wrap = document.createElement('span');
-    wrap.className = 'live-toggle on';
-    const dot = document.createElement('span');
-    dot.className = 'dot';
-    wrap.appendChild(dot);
-    document.body.appendChild(wrap);
-    const d = getComputedStyle(dot).animationDuration;
-    wrap.remove();
-    return d;
-  });
-  expect(parseFloat(eski)).toBeLessThan(0.05);
-
   await open(page, 'v=nabiz');
   const yeni = await page.evaluate(
     () => getComputedStyle(document.body).getPropertyValue('--dur-med') || '',
@@ -547,7 +547,7 @@ test('sektör endeksi → sektörün hisseleri', async ({ page }) => {
 
   // Kapsama açıkça yazılı: sınıflandırması olmayan hisse bir sektöre
   // yazılmıyor ve bu "o sektörde hisse yok" demek değil.
-  await expect(page.locator('.sektor__ozet').last()).toContainText(/bir sektöre YAZILMIYOR/);
+  await expect(page.locator('.sektor__ozet', { hasText: /bir sektöre YAZILMIYOR/ })).toHaveCount(1);
 
   /*
     Sütun eskiden "N hisse →" düğmesiydi ve sembolleri Stratejiler ekranına

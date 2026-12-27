@@ -140,7 +140,6 @@ export function LineChart({
         ctx.moveTo(padL, y);
         ctx.lineTo(padL + plotW, y);
         ctx.stroke();
-        ctx.fillText(fmt(value), padL + 2, y - 3);
       }
 
       if (min < 0 && max > 0) {
@@ -168,6 +167,19 @@ export function LineChart({
         ctx.stroke();
       }
       ctx.setLineDash([]);
+
+      // Ölçek etiketleri çizgiden SONRA ve zemin renginde bir haleyle: önce
+      // yazılınca seri üstünden geçiyor, "295" gibi etiketler okunmuyordu.
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = colors.surface;
+      ctx.fillStyle = colors.muted;
+      for (let i = 0; i <= 4; i++) {
+        const value = min + ((max - min) * i) / 4;
+        const y = Math.round(toY(value)) - 2.5;
+        ctx.strokeText(fmt(value), padL + 2, y);
+        ctx.fillText(fmt(value), padL + 2, y);
+      }
 
       // Sağ oluktaki etiketler çakışmasın.
       const labels = lines

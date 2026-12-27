@@ -84,6 +84,7 @@ beforeEach(() => {
   ];
   pulseFn.mockResolvedValue({
     rows,
+    bayat: [],
     summary: {
       symbols: 4,
       advancing: 2,
@@ -412,6 +413,7 @@ describe('Nabız — sektör rotasyonu', () => {
     // Banka payı %40 → %60 (+20 puan), Çimento tersi.
     pulseFn.mockImplementation(async (_m: string, o: { rotationBars?: number } = {}) => ({
       rows: [row('AAA', 4, 5000), row('BBB', 1, 1000), row('CCC', -2, 9000), row('DDD', -1, 100)],
+      bayat: [],
       summary: {
         symbols: 4,
         advancing: 2,
