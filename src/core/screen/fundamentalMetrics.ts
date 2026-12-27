@@ -244,3 +244,24 @@ function karneOran(basliklar: ReturnType<typeof karne> | null, grup: KarneGrubu)
   if (!b || b.available < 2) return NaN;
   return (b.score / b.available) * 100;
 }
+
+/**
+ * Dönem DİZİSİ isteyen metrikler.
+ *
+ * Anlık görüntü yalnızca son TTM değerlerini taşıyor; büyüme ve karne ise
+ * geçen yılın aynı dönemini ve önceki yıl sonu bilançosunu ister. Tarama
+ * ekranı bu diziyi hiç yüklemiyordu: aşağıdaki altı metrik HER eşikte sıfır
+ * sonuç veriyordu — filtre ekranda duruyor, verisi hiç gelmiyordu. (Aynı
+ * sınıftan bir kusur "Cari oran"da bir kez daha görülmüştü.)
+ *
+ * Tam tablo dosyası 3,1 MB; bu yüzden ancak bu metriklerden biri kural ya da
+ * sıralama olarak KULLANILDIĞINDA indiriliyor.
+ */
+export const TABLO_ISTEYEN = new Set([
+  'quality',
+  'karneKarlilik',
+  'karneBuyume',
+  'karneBorc',
+  'revenueGrowth',
+  'netIncomeGrowth',
+]);

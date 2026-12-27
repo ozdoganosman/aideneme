@@ -26,7 +26,7 @@ interface Props {
 /** Listede gösterilen en fazla satır; kalanı sayıyla söyleniyor. */
 const EN_FAZLA = 40;
 
-const TUR_ADI: Record<AnomaliTuru, string> = {
+export const TUR_ADI: Record<AnomaliTuru, string> = {
   hacim: 'Hacim patlaması',
   bosluk: 'Açılış boşluğu',
   kopma: 'Sektörden kopma',

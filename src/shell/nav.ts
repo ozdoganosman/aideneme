@@ -1,5 +1,5 @@
 /**
- * Bilgi mimarisi — 7 ekran. Kabuk buradan üretilir: ray navigasyonu, komut
+ * Bilgi mimarisi. Kabuk buradan üretilir: ray navigasyonu, komut
  * paleti girdileri ve URL'deki `v` parametresi hep bu listeden gelir.
  */
 import type { IconName } from '../ui/icons';
@@ -22,6 +22,13 @@ export const SCREENS: Screen[] = [
     icon: 'pulse',
     question: 'Piyasada bugün ne oluyor?',
     phase: 'Faz 3',
+  },
+  {
+    id: 'ozet',
+    label: 'Günlük Özet',
+    icon: 'calendar',
+    question: 'Dünden bugüne ne değişti?',
+    phase: 'Faz 6',
   },
   {
     id: 'sembol',

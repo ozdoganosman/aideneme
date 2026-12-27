@@ -24,7 +24,11 @@ import {
   type MetricDef,
   type ScreenRow,
 } from '../../core/screen/metrics';
-import { FUNDAMENTAL_METRIC_DEFS, withFundamentals } from '../../core/screen/fundamentalMetrics';
+import {
+  FUNDAMENTAL_METRIC_DEFS,
+  TABLO_ISTEYEN,
+  withFundamentals,
+} from '../../core/screen/fundamentalMetrics';
 import { sectorNames, UNCLASSIFIED, withSectors, type SectorMap } from '../../core/screen/sectors';
 import {
   gostergeOlcutleri,
@@ -197,19 +201,6 @@ const GRUPLAR: { ad: string; idler: string[] }[] = [
     idler: ['debtToEquity', 'currentRatio', 'quality', 'karneKarlilik', 'karneBuyume', 'karneBorc'],
   },
 ];
-
-/**
- * Dönem DİZİSİ isteyen ölçütler — tam tablo dosyası olmadan hesaplanamaz.
- * (Tarama ekranındaki listeyle aynı; oradaki gerekçe de aynı.)
- */
-const TABLO_ISTEYEN = new Set([
-  'quality',
-  'karneKarlilik',
-  'karneBuyume',
-  'karneBorc',
-  'revenueGrowth',
-  'netIncomeGrowth',
-]);
 
 /**
  * Ölçüt sözlüğü artık ÇALIŞMA ZAMANINDA büyüyor.

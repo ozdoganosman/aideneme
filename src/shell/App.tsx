@@ -17,6 +17,7 @@ const ScreenerScreen = lazy(() => import('./screens/ScreenerScreen'));
 const Compare = lazy(() => import('./screens/Compare'));
 const Pulse = lazy(() => import('./screens/Pulse'));
 const Portfolio = lazy(() => import('./screens/Portfolio'));
+const Ozet = lazy(() => import('./screens/Ozet'));
 const Report = lazy(() => import('./screens/Report'));
 
 /**
@@ -154,6 +155,8 @@ export function App() {
                   <Compare state={state} push={push} />
                 ) : screen.id === 'nabiz' ? (
                   <Pulse state={state} push={push} />
+                ) : screen.id === 'ozet' ? (
+                  <Ozet state={state} push={push} />
                 ) : screen.id === 'portfoy' ? (
                   <Portfolio state={state} push={push} />
                 ) : screen.id === 'rapor' ? (

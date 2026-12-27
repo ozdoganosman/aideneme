@@ -497,9 +497,25 @@ def ttm(periods: list[str], values: list[float | None], index: int) -> float | N
     return prev_year_end + current - prev_same
 
 
+# Günlük özet bu kadar gün geriye bakıyor.
+YENI_GELEN_GUN = 14
+
+
+def yeni_gelenler(records: list[dict], now: float) -> list[list]:
+    """Son günlerde bize ulaşan dönemler: [sembol, dönem, unix sn], yeniden eskiye."""
+    out = [
+        [r["symbol"], donem, g["geldi"]]
+        for r in records
+        for donem, g in (r.get("gelis") or {}).items()
+        if now - g["geldi"] <= YENI_GELEN_GUN * 86400
+    ]
+    return sorted(out, key=lambda x: (-x[2], x[0]))
+
+
 def build_snapshot(records: list[dict]) -> dict:
     """Tüm sembollerin son TTM/bilanço değerleri — tarama bunu kullanır."""
     rows = {}
+    simdi = __import__("time").time()
     for record in records:
         periods = record["periods"]
         if not periods:
@@ -532,7 +548,8 @@ def build_snapshot(records: list[dict]) -> dict:
         }
     return {
         "version": 1,
-        "generated": int(__import__("time").time()),
+        "generated": int(simdi),
+        "yeni": yeni_gelenler(records, simdi),
         "note": (
             "Yayım tarihi bilgisi kaynakta yok; bu anlık görüntü yalnızca GÜNCEL "
             "tarama içindir, geçmişe dönük backtest'e girdi yapılmamalıdır."
@@ -1301,6 +1318,8 @@ def self_test() -> None:
     assert (d["once"], d["geldi"], d["satir"]["netIncomeTtm"]) == (100, 900, 3.0), d
     duzeltilmis = {**g_yeni, "fields": alanlar(1.0, 2.0, 7.0), "fetched": 2000}
     assert gelis_isle(damgali, duzeltilmis, 2000)["gelis"]["2026/12"] == d, "damga ve o günün rakamı sabit"
+    assert yeni_gelenler([damgali, g_eski], 1000) == [[damgali["symbol"], "2026/12", 900]]
+    assert yeni_gelenler([damgali], 900 + 15 * 86400) == [], "iki haftadan eski"
 
     print("[fund] self-test tamam")
 

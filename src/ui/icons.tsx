@@ -11,6 +11,7 @@ export type IconName =
   | 'search'
   | 'compare'
   | 'wallet'
+  | 'calendar'
   | 'report'
   | 'swatch'
   | 'sun'
@@ -30,6 +31,7 @@ const PATHS: Record<IconName, string> = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   compare: 'M4 8h13M14 5l3 3-3 3M20 16H7m3 3-3-3 3-3',
   wallet: 'M4 7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7zM16 12h3M4 9h15',
+  calendar: 'M5 6h14v14H5zM5 10h14M9 3v4m6-4v4M9 14h2m2 0h2',
   report: 'M7 3h7l5 5v13H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M9 13h7M9 17h5',
   swatch: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   sun: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',

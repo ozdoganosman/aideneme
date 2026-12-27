@@ -29,7 +29,12 @@ import {
   type ScreenParams,
   type ScreenRow,
 } from '../../core/screen/metrics';
-import { FUNDAMENTAL_METRIC_DEFS, withFundamentals } from '../../core/screen/fundamentalMetrics';
+import {
+  FUNDAMENTAL_METRIC_DEFS,
+  TABLO_ISTEYEN,
+  withFundamentals,
+} from '../../core/screen/fundamentalMetrics';
+import { SAVED_KEY, loadSaved } from '../kayitliTarama';
 import type { Financials } from '../../core/fundamentals/types';
 import { sectorNames, withSectors, type SectorMap } from '../../core/screen/sectors';
 import {
@@ -78,43 +83,12 @@ const DEFAULT_RULES: Rule[] = [
   { metric: 'chg21', op: 'gt', a: 0 },
 ];
 
-const SAVED_KEY = 'screener.saved';
 const SNAPSHOT_KEY = 'screener.snapshots.v1';
 
 /** Teknik + temel metrikler tek listede: filtre motoru ikisini ayırt etmiyor. */
 const ALL_METRIC_DEFS: MetricDef[] = [...METRIC_DEFS, ...FUNDAMENTAL_METRIC_DEFS];
 
-/**
- * Dönem DİZİSİ isteyen metrikler.
- *
- * Anlık görüntü yalnızca son TTM değerlerini taşıyor; büyüme ve karne ise
- * geçen yılın aynı dönemini ve önceki yıl sonu bilançosunu ister. Tarama
- * ekranı bu diziyi hiç yüklemiyordu: aşağıdaki altı metrik HER eşikte sıfır
- * sonuç veriyordu — filtre ekranda duruyor, verisi hiç gelmiyordu. (Aynı
- * sınıftan bir kusur "Cari oran"da bir kez daha görülmüştü.)
- *
- * Tam tablo dosyası 3,1 MB; bu yüzden ancak bu metriklerden biri kural ya da
- * sıralama olarak KULLANILDIĞINDA indiriliyor.
- */
-const TABLO_ISTEYEN = new Set([
-  'quality',
-  'karneKarlilik',
-  'karneBuyume',
-  'karneBorc',
-  'revenueGrowth',
-  'netIncomeGrowth',
-]);
 const METRIC_BY_ID = new Map(ALL_METRIC_DEFS.map((d) => [d.id, d]));
-
-function loadSaved(): SavedScreen[] {
-  try {
-    const raw = localStorage.getItem(SAVED_KEY);
-    const parsed = raw ? (JSON.parse(raw) as SavedScreen[]) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 function loadSnapshots(): Record<string, ScreenSnapshot> {
   try {
