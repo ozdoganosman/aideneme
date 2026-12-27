@@ -60,7 +60,7 @@ jobs:
           python -m pip install --quiet borsapy numpy pandas
           python scripts/build_bist.py
 
-      - name: US data — S&P 500 + Nasdaq-100 (yfinance; incremental on push)
+      - name: US data — S&P 500 (yfinance; incremental on push)
         continue-on-error: true
         env:
           FORCE_ALL: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-data]')) && '1' || '' }}
@@ -98,7 +98,7 @@ jobs:
       # dosyasından SONRA: hisselerden hesap onu kullanıyor.
       - name: Endeks yedeği
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: |
           python -m pip install --quiet requests truststore
           python scripts/build_index_yedek.py

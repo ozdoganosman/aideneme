@@ -1,5 +1,5 @@
 """
-US (NYSE/NASDAQ büyük kaplar) veri üreticisi — S&P 500 + Nasdaq-100 listesini
+US (NYSE/NASDAQ büyük kaplar) veri üreticisi — S&P 500 listesini
 çeker, yfinance ile günlük OHLCV indirir ve public/data/us/ altına build_bist.py
 ile AYNI şemada statik JSON yazar. Tarayıcı kendi origin'inden okur.
 
@@ -48,7 +48,7 @@ def _valid(sym: str) -> bool:
 
 
 def load_constituents() -> dict:
-    """symbol -> company name. S&P 500 (datahub CSV) + Nasdaq-100 (Wikipedia)."""
+    """symbol -> company name. S&P 500 (datahub CSV)."""
     out: dict[str, str] = {}
     try:
         import pandas as pd
@@ -75,28 +75,9 @@ def load_constituents() -> dict:
         except Exception as e:  # noqa
             print("[us] S&P500 kaynak hata:", e)
 
-    # Nasdaq-100: borsanın kendi listesi. Wikipedia'daki tablo sayfadan
-    # kalkmış; öncesinde de istek üç ay boyunca 403 alıyordu.
-    try:
-        import requests
-
-        yanit = requests.get(
-            "https://api.nasdaq.com/api/quote/list-type/nasdaq100",
-            headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/125.0 Safari/537.36",
-                "Accept": "application/json",
-            },
-            timeout=20,
-        )
-        yanit.raise_for_status()
-        satirlar = yanit.json()["data"]["data"]["rows"]
-        for r in satirlar:
-            s = _norm(str(r.get("symbol", "")))
-            if _valid(s):
-                out.setdefault(s, str(r.get("companyName") or s))
-        print(f"[us] Nasdaq-100: {len(satirlar)} satır, toplam {len(out)} sembol")
-    except Exception as e:  # noqa
-        print("[us] Nasdaq-100 kaynak hata:", e)
+    # NASDAQ-100 LİSTESİ YOK. Wikipedia üç ay boyunca 403 verdi, tablo sonra
+    # sayfadan kalktı; borsanın kendi ucu CI'dan zaman aşımına uğruyor. Hiç
+    # çalışmayan bir kaynağı "S&P 500 + Nasdaq-100" diye duyurmak yanlıştı.
 
     if len(out) < 50:
         print("[us] kaynaklar yetersiz → CORE fallback")

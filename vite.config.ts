@@ -1,7 +1,6 @@
-/// <reference types="vitest" />
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // base: './' so the built app works from any path (static hosting, CI artifact).
 //
@@ -13,8 +12,8 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        index: resolve(__dirname, 'index.html'),
-        next: resolve(__dirname, 'next.html'),
+        index: fileURLToPath(new URL('index.html', import.meta.url)),
+        next: fileURLToPath(new URL('next.html', import.meta.url)),
       },
     },
   },
@@ -28,7 +27,7 @@ export default defineConfig({
       provider: 'v8',
       // Hedef ÇEKİRDEK katman: saf analiz kodu. Arayüz bileşenleri etkileşim
       // testleriyle ve uçtan uca akışlarla sınanıyor, satır kapsamıyla değil.
-      include: ['src/core/**'],
+      include: ['src/core/**/*.ts'],
       reporter: ['text', 'json-summary'],
       // Eşik, ölçülen değerin hemen altında: geriye gidişi yakalar, ileriye
       // gitmeyi engellemez.
