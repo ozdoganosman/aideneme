@@ -64,7 +64,7 @@ jobs:
       - name: Ölü filtre bekçisi (gerçek veri)
         env:
           GERCEK_VERI: ${{ github.workspace }}/public/data
-        run: npx vitest run src/core/screen/kapsamGercek.test.ts --reporter=basic
+        run: npx vitest run src/core/screen/kapsamGercek.test.ts
 
       - name: Önizleme derlemesi
         env:
