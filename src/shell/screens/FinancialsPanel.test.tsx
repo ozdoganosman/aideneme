@@ -170,6 +170,18 @@ describe('Finansallar paneli', () => {
     );
   });
 
+  it('bilançonun bize ulaştığı gün biliniyorsa yazıyor, bilinmiyorsa susuyor', async () => {
+    const { unmount } = render(<FinancialsPanel symbol="THYAO" market="bist" price={50} />);
+    expect(await screen.findByText(/bilanço dönemi 2024\/12/)).not.toHaveTextContent('ulaştı');
+    unmount();
+    financialsFn.mockResolvedValue({
+      ...financials({ revenue: [500, 800, 1000] }),
+      gelis: { '2024/12': { once: 1, geldi: Date.UTC(2025, 2, 3, 12) / 1000, satir: {} } },
+    });
+    render(<FinancialsPanel symbol="THYAO" market="bist" price={50} />);
+    expect(await screen.findByText(/3 Mar 2025 tarihinde bize ulaştı/)).toBeInTheDocument();
+  });
+
   it('point-in-time uyarısını gösterir', async () => {
     render(<FinancialsPanel market="bist" symbol="THYAO" price={40} />);
     await waitFor(() =>

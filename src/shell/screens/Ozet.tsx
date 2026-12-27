@@ -52,17 +52,35 @@ const HAZIR_TARAMALAR: Tarama[] = HAZIRLAR.map((h) => ({
   hazir: true,
 })).filter((t) => !t.rules.every((r) => TABLO_ISTEYEN.has(r.metric)));
 
+/** Kayıtlı tarama hazırla aynı adı taşıyabilir. */
+const ad = (t: Tarama) => (t.hazir ? t.name : `Kayıtlı ${t.name}`);
+
 interface Sonuc {
   gun: number;
   dun: number;
   farklar: { tarama: Tarama; fark: TaramaFarki | null }[];
 }
 
-function Semboller({ liste, onSelect }: { liste: string[]; onSelect: (s: string) => void }) {
+function Semboller({
+  liste,
+  nerede,
+  onSelect,
+}: {
+  liste: string[];
+  /** Aynı sembol birkaç listede olabiliyor; düğme adı hangisi olduğunu söylüyor. */
+  nerede: string;
+  onSelect: (s: string) => void;
+}) {
   return (
     <span className="ozet__semboller">
       {liste.slice(0, EN_FAZLA).map((s) => (
-        <button key={s} type="button" className="ozet__sembol" onClick={() => onSelect(s)}>
+        <button
+          key={s}
+          type="button"
+          className="ozet__sembol"
+          aria-label={`${s}, ${nerede}`}
+          onClick={() => onSelect(s)}
+        >
           {s}
         </button>
       ))}
@@ -221,7 +239,7 @@ export default function Ozet({ state, push }: Props) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      aria-label={`${tarama.name}: tarayıcıda aç`}
+                      aria-label={`${ad(tarama)}: tarayıcıda aç`}
                       onClick={() =>
                         push({
                           v: 'tarayici',
@@ -247,13 +265,21 @@ export default function Ozet({ state, push }: Props) {
                       {fark.giren.length > 0 ? (
                         <p>
                           <span className="ozet__etiket">Giren {fark.giren.length}</span>
-                          <Semboller liste={fark.giren} onSelect={sembolAc} />
+                          <Semboller
+                            liste={fark.giren}
+                            nerede={`${ad(tarama)}: giren`}
+                            onSelect={sembolAc}
+                          />
                         </p>
                       ) : null}
                       {fark.cikan.length > 0 ? (
                         <p>
                           <span className="ozet__etiket">Çıkan {fark.cikan.length}</span>
-                          <Semboller liste={fark.cikan} onSelect={sembolAc} />
+                          <Semboller
+                            liste={fark.cikan}
+                            nerede={`${ad(tarama)}: çıkan`}
+                            onSelect={sembolAc}
+                          />
                         </p>
                       ) : null}
                       {fark.olculemeyen.length > 0 ? (
@@ -296,7 +322,12 @@ export default function Ozet({ state, push }: Props) {
                     const pe = row ? computeRatios({ row, price: fiyat.get(s) ?? NaN }).pe : NaN;
                     return (
                       <li key={`${s}-${donem}`}>
-                        <button type="button" className="ozet__sembol" onClick={() => sembolAc(s)}>
+                        <button
+                          type="button"
+                          className="ozet__sembol"
+                          aria-label={`${s}, yeni bilanço ${donem}`}
+                          onClick={() => sembolAc(s)}
+                        >
                           {s}
                         </button>{' '}
                         {donem}
@@ -340,7 +371,11 @@ export default function Ozet({ state, push }: Props) {
                       <span className="ozet__etiket">
                         {TUR_ADI[t]} {l.length}
                       </span>
-                      <Semboller liste={l} onSelect={sembolAc} />
+                      <Semboller
+                        liste={l}
+                        nerede={`olağandışı: ${TUR_ADI[t]}`}
+                        onSelect={sembolAc}
+                      />
                     </p>
                   ) : null;
                 })}

@@ -77,7 +77,7 @@ describe('Günlük özet', () => {
     // Yalnızca bilançoyla değişen hazır tarama günlük listede yok.
     expect(screen.queryByRole('heading', { name: 'Karne: sağlam' })).toBeNull();
     expect(hepsiFn).not.toHaveBeenCalled();
-    await user.click(within(satirEl).getByRole('button', { name: 'AAA' }));
+    await user.click(within(satirEl).getByRole('button', { name: 'AAA, Hacim patlaması: giren' }));
     expect(push).toHaveBeenCalledWith({ v: 'sembol', s: 'AAA', m: 'bist' });
   });
 
@@ -94,7 +94,7 @@ describe('Günlük özet', () => {
     expect(basliklar[0]).toHaveTextContent('Benim');
     expect(basliklar[0].closest('li')).toHaveTextContent('Giren 1AAA');
     expect(zamanFn.mock.calls.some(([, p]) => p.rsiLength === 7 && p.adxLength === 14)).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Benim: tarayıcıda aç' }));
+    await user.click(screen.getByRole('button', { name: 'Kayıtlı Benim: tarayıcıda aç' }));
     expect(push.mock.calls[0][0]).toMatchObject({ v: 'tarayici', m: 'bist' });
     expect(push.mock.calls[0][0].f).toContain('rsi~g~70');
   });
@@ -105,7 +105,9 @@ describe('Günlük özet', () => {
     expect(b).toHaveTextContent('AAA 2026/12');
     expect(b).not.toHaveTextContent('ESKI');
     const a = screen.getByRole('region', { name: 'Olağandışı hareketler' });
-    expect(await within(a).findByRole('button', { name: 'CCC' })).toBeInTheDocument();
+    expect(
+      await within(a).findByRole('button', { name: 'CCC, olağandışı: Hacim patlaması' }),
+    ).toBeInTheDocument();
     expect(a).toHaveTextContent('Açılış boşluğu: piyasa geneline yayılmış (90 sembol)');
   });
 
