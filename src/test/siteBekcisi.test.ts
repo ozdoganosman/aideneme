@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -110,5 +112,77 @@ describe('site bekçisi — dizin kipi', () => {
       kod = (e as { status: number }).status;
     }
     expect(kod).toBe(2);
+  });
+});
+
+/**
+ * URL kipi, yerel bir sunucuya karşı.
+ *
+ * 27 Aralık vakası: dağıtım biter bitmez koşan denetim, Pages yeni sürümü
+ * açmadan ESKİ siteyi görüp yeşil yandı. Eski site sağlamdı; soru yanlıştı.
+ */
+describe('site bekçisi — canlı sürüm', () => {
+  async function kosUrl(kok: string, ek: string[], istekte?: (n: number) => void) {
+    let n = 0;
+    const sunucu = createServer((istek, yanit) => {
+      const yol = new URL(istek.url ?? '/', 'http://x').pathname;
+      if (yol === '/surum.txt') istekte?.(++n);
+      const dosya = join(kok, yol);
+      if (!existsSync(dosya)) return void yanit.writeHead(404).end();
+      yanit.writeHead(200).end(readFileSync(dosya));
+    });
+    await new Promise<void>((r) => sunucu.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(sunucu.address() as AddressInfo).port}/`;
+    try {
+      return await new Promise<{ kod: number; cikti: string }>((coz) =>
+        execFile(
+          'node',
+          [BETIK, '--url', url, '--aralik', '0.05', ...ek],
+          { env: { ...process.env, GITHUB_STEP_SUMMARY: '' } },
+          (h, o, e) => coz({ kod: h ? Number(h.code) : 0, cikti: o + e }),
+        ),
+      );
+    } finally {
+      sunucu.close();
+      rmSync(kok, { recursive: true, force: true });
+    }
+  }
+
+  it('SAĞLAM ama eski site → çıkış 1, hangi sürümün göründüğünü söylüyor', async () => {
+    const kok = saglamAgac();
+    yaz(kok, 'surum.txt', 'eski-1\n');
+    const r = await kosUrl(kok, ['--surum', 'yeni-2']);
+    expect(r.kod).toBe(1);
+    expect(r.cikti).toContain('beklenen yeni-2, canlıda eski-1');
+  });
+
+  it('damgasız eski site de yeni sayılmıyor', async () => {
+    const r = await kosUrl(saglamAgac(), ['--surum', 'yeni-2']);
+    expect(r.kod).toBe(1);
+    expect(r.cikti).toContain('canlıda yok (404)');
+  });
+
+  it('yeni sürüm sonradan oturunca bekleyip yeşil yanıyor', async () => {
+    const kok = saglamAgac();
+    yaz(kok, 'surum.txt', 'eski-1\n');
+    const r = await kosUrl(kok, ['--surum', 'yeni-2', '--bekle', '10'], (n) => {
+      if (n === 3) yaz(kok, 'surum.txt', 'yeni-2\n');
+    });
+    expect(r.kod).toBe(0);
+    expect(r.cikti).toContain('henüz oturmadı');
+    expect(r.cikti).toContain('(sürüm yeni-2)');
+  });
+
+  it('doğru sürüm ama eksik varlık → yine bozuk', async () => {
+    const kok = saglamAgac();
+    yaz(kok, 'surum.txt', 'yeni-2\n');
+    rmSync(join(kok, 'assets/hooks-C.js'));
+    const r = await kosUrl(kok, ['--surum', 'yeni-2']);
+    expect(r.kod).toBe(1);
+    expect(r.cikti).toContain('assets/hooks-C.js');
+  });
+
+  it('boş damga kullanım hatası: denetim sessizce kapanmıyor', async () => {
+    expect((await kosUrl(saglamAgac(), ['--surum', ''])).kod).toBe(2);
   });
 });

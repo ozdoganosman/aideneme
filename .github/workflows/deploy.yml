@@ -115,6 +115,9 @@ jobs:
       - name: Publish to gh-pages
         run: |
           touch dist/.nojekyll
+          # Bu yayının damgası; canlı doğrulama bunu görene kadar bekliyor.
+          # Yalnızca commit yetmez: günlük iş aynı commit'i yeni veriyle yayımlıyor.
+          echo "${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" > dist/surum.txt
           if [ -d /tmp/onizleme ]; then cp -r /tmp/onizleme dist/onizleme; fi
           # Bu iş çalışırken `finansallar` yeni bilanço yazmış olabilir; aşağıdaki
           # yayın gh-pages'i baştan yazdığı için onları silerdi. En yenisini al.
@@ -144,9 +147,10 @@ jobs:
 
       # "Dağıtım yeşil" ile "site açılıyor" aynı iddia değil — 22 Eylül'de iş
       # akışı yeşilken site 404 veriyordu. Pages yayını push'tan 1–2 dk sonra
-      # oturuyor; 5 dk içinde oturmazsa bu adım kırmızı yanar.
+      # oturuyor; 10 dk içinde oturmazsa bu adım kırmızı yanar. `--surum` şart:
+      # o olmadan denetim, henüz yerinde duran ESKİ siteye bakıp yeşil yanıyordu.
       - name: Canlı site doğrulaması
-        run: node scripts/site-bekcisi.mjs --url "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" --bekle 300
+        run: node scripts/site-bekcisi.mjs --url "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" --bekle 600 --surum "$(cat dist/surum.txt)"
 
       # "Tarama yeşil" ile "veri güncel" aynı iddia değil: bilançolar üç ay,
       # endeksler dört hafta donuk kaldı ve hiçbir iş kırmızı yanmadı. Yayından

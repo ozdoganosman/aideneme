@@ -60,6 +60,10 @@ jobs:
           echo "### ✗ Yayın bozuktu — main'den yeniden dağıtım tetiklendi" >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
-      # Ağaç sağlamsa canlı site de açılmalı. Pages oturması 1–2 dk.
+      # Ağaç sağlamsa canlı site de açılmalı ve AĞAÇTAKİ sürümü sunmalı.
+      # Pages oturması 1–2 dk. Damgasız eski yayında sürüm karşılaştırılamaz.
       - name: Canlı siteyi denetle
-        run: node scripts/site-bekcisi.mjs --url "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" --bekle 240
+        run: |
+          ek=()
+          if [ -s _site/surum.txt ]; then ek=(--surum "$(cat _site/surum.txt)"); else echo "not: yayında surum.txt yok, sürüm denetlenmiyor"; fi
+          node scripts/site-bekcisi.mjs --url "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" --bekle 600 "${ek[@]}"

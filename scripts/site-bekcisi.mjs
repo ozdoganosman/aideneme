@@ -15,7 +15,11 @@
  *                  ağaçta var mı.
  *   --url <kök>    Canlı siteyi denetler: aynı dosyalar HTTP 200 dönüyor mu.
  *                  Pages yayını dağıtımdan 1–2 dk sonra oturuyor; `--bekle N`
- *                  saniye boyunca 15 sn arayla yeniden dener.
+ *                  saniye boyunca `--aralik` (15) sn arayla yeniden dener.
+ *   --surum <damga>  URL kipinde: canlıdaki surum.txt bu damgayı taşıyana
+ *                  kadar site "oturmadı" sayılır. Damgasız denetim, dağıtımın
+ *                  hemen ardından ESKİ siteye bakıp yeşil yanıyordu (27 Aralık:
+ *                  denetim 17:35:13'te bitti, Pages yeni sürümü 17:36:10'da açtı).
  *
  * Çıkış kodu 0 = sağlam, 1 = bozuk (sebepler Türkçe yazılır), 2 = kullanım.
  */
@@ -30,6 +34,9 @@ export const ZORUNLU = [
   'data/bist/pack/manifest.json',
   'data/bist/pack/latest-250.bin',
 ];
+
+/** Her yayının kendi damgası; deploy.yml yazıyor. */
+export const SURUM_DOSYASI = 'surum.txt';
 
 /** HTML'in doğrudan yüklediği yerel varlıklar (script, stil, modulepreload). */
 export function varliklar(html) {
@@ -66,8 +73,14 @@ async function durum(url) {
 }
 
 /** URL kipi: bir tur denetim, eksik/bozuk olanların listesi. */
-export async function urlEksikleri(kok) {
+export async function urlEksikleri(kok, surum) {
   const taban = kok.endsWith('/') ? kok : `${kok}/`;
+  if (surum) {
+    // Eski sürümün dosyalarını saymanın anlamı yok: önce doğru yayın mı?
+    const d = await durum(taban + SURUM_DOSYASI);
+    const canli = d.kod === 200 ? d.metin.trim() : `yok (${d.kod || d.hata})`;
+    if (canli !== surum) return [`yeni sürüm yayında değil: beklenen ${surum}, canlıda ${canli}`];
+  }
   const eksik = [];
   const sayfalar = {};
   for (const yol of ZORUNLU) {
@@ -99,8 +112,14 @@ async function main() {
   const dizin = arg('--dizin');
   const url = arg('--url');
   const bekle = Number(arg('--bekle') ?? 0);
-  if (!dizin && !url) {
-    console.error('kullanım: site-bekcisi.mjs --dizin <yol> | --url <kök> [--bekle sn]');
+  const aralik = Number(arg('--aralik') ?? 15);
+  const surum = arg('--surum');
+  // Boş damga "denetleme" demek olurdu; sessizce eski davranışa düşmesin.
+  const surumBos = process.argv.includes('--surum') && !surum;
+  if ((!dizin && !url) || surumBos) {
+    console.error(
+      'kullanım: site-bekcisi.mjs --dizin <yol> | --url <kök> [--bekle sn] [--aralik sn] [--surum damga]',
+    );
     process.exit(2);
   }
 
@@ -110,16 +129,16 @@ async function main() {
   } else {
     const son = Date.now() + bekle * 1000;
     for (;;) {
-      eksik = await urlEksikleri(url);
+      eksik = await urlEksikleri(url, surum);
       if (eksik.length === 0 || Date.now() >= son) break;
-      console.log(`henüz oturmadı (${eksik.length} eksik), 15 sn sonra yeniden…`);
-      await new Promise((r) => setTimeout(r, 15_000));
+      console.log(`henüz oturmadı (${eksik[0]}), ${aralik} sn sonra yeniden…`);
+      await new Promise((r) => setTimeout(r, aralik * 1000));
     }
   }
 
   const hedef = dizin ?? url;
   if (eksik.length === 0) {
-    console.log(`✓ site sağlam: ${hedef}`);
+    console.log(`✓ site sağlam: ${hedef}${surum ? ` (sürüm ${surum})` : ''}`);
     ozetYaz([`### ✓ Site sağlam`, '', hedef]);
     return;
   }
