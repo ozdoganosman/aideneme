@@ -2,8 +2,7 @@ name: onizleme
 
 # Bu dalın canlı önizlemesi: https://<kullanıcı>.github.io/<depo>/onizleme/next.html
 #
-# Kökteki yayın (main'in dağıttığı eski arayüz) ELLENMEZ; bu iş yalnızca
-# `onizleme/` klasörünü ve kökteki `data/bist/pack/` paketini günceller.
+# Kökteki yayın ve veri ELLENMEZ; bu iş yalnızca `onizleme/` klasörünü yazar.
 #
 # Veri neden kökte: uygulama alt yolda yayımlanıyor ama veriyi kökteki TEK
 # kopyadan okuyor (`VITE_DATA_BASE`). İkinci bir kopya ~29 MB yer kaplar ve
@@ -48,37 +47,9 @@ jobs:
           mkdir -p public/data
           if [ -d _site/data/bist ]; then cp -r _site/data/bist public/data/; fi
 
-      # Kaynaklara erişilemezse dosyalar yazılmaz; arayüz "veri yok" der,
-      # derleme kırılmaz (deploy.yml ile aynı sözleşme).
-      #
-      # FİNANSAL TABLOLAR BURADA ÇEKİLMİYOR — ayrı `finansallar` işinde.
-      # Ölçüldü: tarama bu işin içindeyken her push onu aç bırakıyordu.
-      # Aynı kuyrukta oldukları için sıradaki tarama iptal ediliyor, ayrıca
-      # push başına 420 sn bütçe sembol başına 15–30 sn ile tur başına ~20
-      # sembole denk geliyordu. Önizleme artık gh-pages'te NE VARSA onu
-      # yayımlıyor; isteğe bağlı veriyi beklemiyor.
-      - name: Sektör sınıflandırması
-        continue-on-error: true
-        timeout-minutes: 3
-        run: python scripts/build_sectors.py
-
-      # `continue-on-error` gerçek kesinti için duruyor: anahtarın konmamış
-      # olması artık 0 dönüyor, yani BU ADIM KIRMIZIYSA gerçekten bir şey
-      # bozulmuştur. Eskiden ikisi de 1 dönüyordu ve ayrım kaybolmuştu.
-      - name: Kur serisi (TCMB)
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          EVDS_API_KEY: ${{ secrets.EVDS_API_KEY }}
-        run: python scripts/build_fx.py
-
-      # Verbose JSON → kolonsal .bin + manifest + latest-250 paketi.
-      - name: Kolonsal veri paketi
-        timeout-minutes: 10
-        run: |
-          python -m pip install --quiet numpy
-          python scripts/pack_data.py --market all --bundle-bars 250 --verify
-
+      # VERİ BURADA ÜRETİLMİYOR: önizleme gh-pages'te ne varsa onu okuyor. Paketi
+      # `deploy`, bilançoları `finansallar` yazıyor; ikinci bir yazar, yeni
+      # veriyi eski klondan gelen kopyayla ezebilirdi.
       - run: npm ci
       - run: npm run typecheck
 
@@ -118,15 +89,6 @@ jobs:
             cp -r dist/. _site/onizleme/
             rm -rf _site/onizleme/data
 
-            # Paket köke: eski arayüzün JSON'ları duruyor, yanına pack/ ekleniyor.
-            mkdir -p _site/data/bist
-            rm -rf _site/data/bist/pack
-            cp -r public/data/bist/pack _site/data/bist/pack
-            for f in sectors.json sectors-tani.json fx.json; do
-              if [ -f "public/data/bist/$f" ]; then cp "public/data/bist/$f" "_site/data/bist/$f"; fi
-            done
-            # Finansal tablolara dokunulmuyor: onları `finansallar` işi yazıyor
-            # ve buradaki kopya o işin klonu alındığı andan eski olabilir.
             touch _site/.nojekyll
           }
 

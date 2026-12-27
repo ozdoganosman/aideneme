@@ -41,6 +41,13 @@ jobs:
       - name: Sektör üretici kendi kendine testi
         run: python scripts/build_sectors.py --self-test
 
+      # Endeks yedeği, kripto kimliği ve veri bekçisi: üçü de ağsız.
+      - name: Yedek kaynak ve veri bekçisi testleri
+        run: |
+          python scripts/build_index_yedek.py --self-test
+          python scripts/build_crypto.py --self-test
+          python scripts/veri_bekcisi.py --self-test
+
       # Kur ayrıştırıcısı: ağ olmadan, sabit örnek kayıtlar üzerinde.
       - name: Kur üretici kendi kendine testi
         run: python scripts/build_fx.py --self-test

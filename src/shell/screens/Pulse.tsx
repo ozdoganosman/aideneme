@@ -74,6 +74,7 @@ export default function Pulse({ state, push }: Props) {
   const [pulse, setPulse] = useState<{
     rows: PulseRow[];
     summary: PulseSummary;
+    bayat: string[];
     /** Dönem > 1 barken: sembol başına pencere toplamları. */
     windows?: WindowRow[];
     ms: number;
@@ -344,6 +345,12 @@ export default function Pulse({ state, push }: Props) {
           ) : pulse ? (
             <span className="desk__muted">
               {pulse.rows.length} sembol · worker {pulse.ms.toFixed(0)} ms
+              {pulse.bayat.length > 0 ? (
+                <span title={pulse.bayat.join(', ')}>
+                  {' '}
+                  · bir haftadır işlem görmeyen {pulse.bayat.length} sembol sayılmadı
+                </span>
+              ) : null}
             </span>
           ) : null}
         </div>
@@ -457,58 +464,60 @@ export default function Pulse({ state, push }: Props) {
             {rotasyonGorunumu ? 'Sektör rotasyonu' : 'Para akışı'} —{' '}
             {bySector ? 'sektörler' : 'davranış grupları'}
           </h2>
-          <span className="desk__muted">
-            {bySector ? (
-              <>
-                {sectors?.source} sınıflandırması · {coverage.known}/{coverage.total} sembol
-                eşleşti. Eşleşmeyenler "Sınıflandırılmamış" satırında; paylar toplam işlem değerinin
-                tamamı üzerinden.
-                {rotasyonGorunumu ? (
-                  <>
-                    {' '}
-                    Pay değişimi, son {DONEM_ADI[donem] ?? `${donem} bar`} ile ondan ÖNCEKİ eşit
-                    pencerenin karşılaştırmasıdır — seviye değil, yer değiştiren para.
-                  </>
-                ) : null}
-              </>
-            ) : (
-              <>
-                Resmî sektör sınıflandırması değil: birlikte hareket eden hisselerin kümeleri, en
-                çok işlem gören üyesiyle etiketli.
-                {sectors ? '' : ' Sektör dosyası bu piyasada yok.'}
-              </>
-            )}
-          </span>
           {/*
             DÖNEM. "Bugün ne oldu" ile "para nereye kayıyor" iki ayrı soru;
             ikincisi pencere ister. Dönem 1 barın üstündeyken tablo pay
             DEĞİŞİMİNİ gösteriyor.
           */}
-          {bySector ? (
-            <Select
-              label="Dönem"
-              value={String(donem)}
-              onChange={(v) => setDonem(Number(v))}
-              options={[
-                { value: '1', label: 'Son bar' },
-                { value: '5', label: '1 hafta' },
-                { value: '21', label: '1 ay' },
-                { value: '63', label: '3 ay' },
-              ]}
-            />
-          ) : null}
-          {sectors ? (
-            <Select
-              label="Gruplama"
-              value={grouping}
-              onChange={(value) => setGrouping(value as 'cluster' | 'sector')}
-              options={[
-                { value: 'sector', label: 'Sektörler' },
-                { value: 'cluster', label: 'Davranış grupları' },
-              ]}
-            />
-          ) : null}
+          <div className="pulse__kontrol">
+            {bySector ? (
+              <Select
+                label="Dönem"
+                value={String(donem)}
+                onChange={(v) => setDonem(Number(v))}
+                options={[
+                  { value: '1', label: 'Son bar' },
+                  { value: '5', label: '1 hafta' },
+                  { value: '21', label: '1 ay' },
+                  { value: '63', label: '3 ay' },
+                ]}
+              />
+            ) : null}
+            {sectors ? (
+              <Select
+                label="Gruplama"
+                value={grouping}
+                onChange={(value) => setGrouping(value as 'cluster' | 'sector')}
+                options={[
+                  { value: 'sector', label: 'Sektörler' },
+                  { value: 'cluster', label: 'Davranış grupları' },
+                ]}
+              />
+            ) : null}
+          </div>
         </header>
+        <p className="pulse__aciklama desk__muted">
+          {bySector ? (
+            <>
+              {sectors?.source} sınıflandırması · {coverage.known}/{coverage.total} sembol eşleşti.
+              Eşleşmeyenler "Sınıflandırılmamış" satırında; paylar toplam işlem değerinin tamamı
+              üzerinden.
+              {rotasyonGorunumu ? (
+                <>
+                  {' '}
+                  Pay değişimi, son {DONEM_ADI[donem] ?? `${donem} bar`} ile ondan ÖNCEKİ eşit
+                  pencerenin karşılaştırmasıdır — seviye değil, yer değiştiren para.
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              Resmî sektör sınıflandırması değil: birlikte hareket eden hisselerin kümeleri, en çok
+              işlem gören üyesiyle etiketli.
+              {sectors ? '' : ' Sektör dosyası bu piyasada yok.'}
+            </>
+          )}
+        </p>
         {(bySector ? sectorFlows : flows).length === 0 ? (
           <Skeleton count={4} height="20px" />
         ) : (

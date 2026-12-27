@@ -77,7 +77,19 @@ def load_constituents() -> dict:
 
     try:
         import pandas as pd
-        tabs = pd.read_html("https://en.wikipedia.org/wiki/Nasdaq-100")
+        import io
+
+        import requests
+
+        # Kimliksiz istek 403 alıyor (üç aydır her turda). Wikipedia tanımlı
+        # bir istemci adı istiyor.
+        yanit = requests.get(
+            "https://en.wikipedia.org/wiki/Nasdaq-100",
+            headers={"User-Agent": "aideneme-veri/1.0 (https://github.com/ozdoganosman/aideneme)"},
+            timeout=20,
+        )
+        yanit.raise_for_status()
+        tabs = pd.read_html(io.StringIO(yanit.text))
         added = 0
         for t in tabs:
             low = {str(c).lower(): c for c in t.columns}

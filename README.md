@@ -88,8 +88,8 @@ planına göre yeniden kuruluyor. İlk iki faz yayında:
   "her zaman taban oranı söyle" modeliyle karşılaştırma ve özellik
   katsayılarının katmanlar arası kararlılığı var.
 
-Yeni kabuk ikinci bir giriş noktasında (`next.html`); mevcut uygulama
-(`index.html`) tüm ekranlar taşınana kadar yayında kalıyor.
+Kök adres (`index.html`) ve `next.html` aynı uygulamayı açar; ikincisi
+paylaşılmış eski bağlantılar için duruyor. İlk arayüz Aralık 2026'da kaldırıldı.
 Durum ve sapmalar: [`docs/plan/faz-0-1-durum.md`](docs/plan/faz-0-1-durum.md),
 [`docs/plan/faz-2-durum.md`](docs/plan/faz-2-durum.md),
 [`docs/plan/faz-3-durum.md`](docs/plan/faz-3-durum.md),

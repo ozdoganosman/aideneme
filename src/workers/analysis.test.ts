@@ -164,6 +164,29 @@ describe('handler', () => {
     expect(r.gun).toBe(20000 + 299);
   });
 
+  it('pulse: bir haftadır işlem görmeyen sembol "bugün"e katılmıyor, adı dönüyor', () => {
+    const bars = 40;
+    const dolu = (f: (si: number, i: number) => number) =>
+      Float32Array.from({ length: 2 * bars }, (_, c) => f(Math.floor(c / bars), c % bars));
+    const fiyat = (si: number, i: number) => (si === 1 && i > 25 ? Number.NaN : 10 + i * 0.1);
+    const kolon = dolu(fiyat);
+    const handle = createHandler();
+    handle({
+      id: 1,
+      type: 'init',
+      market: 'bist',
+      buffer: encodeBundle({
+        symbols: ['AKTIF', 'DURMUS'],
+        days: Int32Array.from({ length: bars }, (_, i) => 20000 + i),
+        columns: { open: kolon, high: kolon, low: kolon, close: kolon, volume: kolon },
+      }),
+    });
+    const r = handle({ id: 2, type: 'pulse', market: 'bist' });
+    if (!r.ok || r.type !== 'pulse') throw new Error('nabız yanıtı bekleniyordu');
+    expect(r.rows.map((x) => x.symbol)).toEqual(['AKTIF']);
+    expect(r.bayat).toEqual(['DURMUS']);
+  });
+
   it('anomaliKarne: worker yolundan karne dönüyor, altı kova, iki ufuk', () => {
     const handle = createHandler();
     handle({ id: 1, type: 'init', market: 'bist', buffer: buildBundle(6, 300) });

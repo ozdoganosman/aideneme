@@ -162,9 +162,18 @@ export function createHandler() {
           const bundle = need(bundles, req.market);
           const rows: PulseRow[] = [];
           const windows: WindowRow[] = [];
+          // "Bugün" ekranı: son barı bir haftadan eski sembolün "son bar
+          // değişimi" bugünün değil. Ölçüldü: işlemi durmuş hisselerin aylar
+          // önceki hareketi genişlik ve akış sayılarına giriyordu.
+          const bayat: string[] = [];
+          const enEski = (bundle.days[bundle.bars - 1] - 7) * DAY_SECONDS;
           for (const symbol of bundle.names) {
             const candles = bundle.seriesOf(symbol);
             if (!candles) continue;
+            if (candles.length > 0 && candles.time[candles.length - 1] < enEski) {
+              bayat.push(symbol);
+              continue;
+            }
             const row = pulseRow(symbol, candles, {
               window: req.window,
               minBars: req.minBars,
@@ -183,6 +192,7 @@ export function createHandler() {
             type: 'pulse',
             rows,
             summary: summarizePulse(rows),
+            bayat,
             windows: req.rotationBars ? windows : undefined,
             ms: now() - started,
           };

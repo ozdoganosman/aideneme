@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { anomaliKarnesi, isaretTesti } from './anomaliKarnesi';
+import {
+  anomaliKarnesi,
+  belirgin,
+  isaretTesti,
+  sinamaHukmu,
+  type UfukSonucu,
+} from './anomaliKarnesi';
 import { anomaliGunu, anomaliIzgarasi, type AnomaliAyar } from './anomali';
 import type { Bundle } from '../data/pack';
 
@@ -149,5 +155,48 @@ describe('anomaliKarnesi', () => {
     expect(kor.ufuk[5].n).toBe(0);
     expect(Number.isNaN(kor.ufuk[5].medyanFazla)).toBe(true);
     expect(Number.isNaN(kor.ufuk[5].p)).toBe(true);
+  });
+
+  it('KEŞİF sınama dönemini görmüyor: sonrası değişse de aynı', () => {
+    const k = [0, 1, 2, 3, 4, 5].map((i) => sakin(0.003 + i * 0.0005, 10 + i));
+    // Olaylar iki yarıda: 20. ve 45. gün.
+    const hacim = (si: number, di: number) =>
+      si === 0 && (di === 20 || di === 45) ? 1000 : NORMAL(si, di);
+    const bir = anomaliKarnesi(paket(k, hacim), null, { ufuklar: [5], ayar: AYAR });
+    const k2 = k.map((dizi) => [...dizi]);
+    for (let d = 41; d < GUN; d++) k2[0][d] = k2[0][d - 1] * 1.03;
+    const iki = anomaliKarnesi(paket(k2, hacim), null, { ufuklar: [5], ayar: AYAR });
+    expect(bir.bolmeGunu).toBe(iki.bolmeGunu);
+    expect(bir.bolmeGunu - 100).toBeLessThan(41);
+    const h = (r: typeof bir) => r.satirlar.find((s) => s.kova === 'hacim')!;
+    expect(h(bir).kesif[5].n).toBe(1);
+    expect(h(iki).kesif).toEqual(h(bir).kesif);
+    expect(h(iki).sinama[5].medyanFazla).not.toBeCloseTo(h(bir).sinama[5].medyanFazla, 1);
+  });
+});
+
+describe('sonradan da tuttu mu', () => {
+  const u = (medyanFazla: number, ek: Partial<UfukSonucu> = {}): UfukSonucu => ({
+    n: 100,
+    medyanFazla,
+    ortalamaFazla: 0,
+    isabet: 0.4,
+    gun: 40,
+    p: 0.01,
+    kontrolFazla: 0,
+    ...ek,
+  });
+
+  it('yaşanan vakalar', () => {
+    expect(sinamaHukmu(u(-1.5), u(-2.8))).toBe('tuttu');
+    expect(sinamaHukmu(u(-3.1), u(-1.9, { p: 0.88 }))).toBe('zayif');
+    expect(sinamaHukmu(u(-4.2), u(-0.01, { p: 0.9 }))).toBe('tutmadi');
+    expect(sinamaHukmu(u(-2), u(2.6))).toBe('tutmadi');
+    expect(sinamaHukmu(u(-2), u(Number.NaN, { n: 0 }))).toBe('olculemedi');
+  });
+
+  it('p küçük ama sıradan günlerden fark yoksa belirgin değil', () => {
+    // Korelasyon kırılması, 20 gün: +1,06; aynı hisselerin sıradan günü +1,09.
+    expect(belirgin(u(1.06, { kontrolFazla: 1.09, p: 0.001 }))).toBe(false);
   });
 });

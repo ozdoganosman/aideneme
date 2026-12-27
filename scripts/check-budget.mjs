@@ -17,9 +17,7 @@ const DIST = resolve(process.cwd(), 'dist');
 /** entry → { js, css } gzip bütçesi (KB). */
 const BUDGETS = {
   'next.html': { js: 180, css: 40 },
-  // Legacy uygulama: yeni bütçeye tabi değil, ama büyümesin diye tavanı var
-  // (bugünkü değerin ~%15 üstü — sessiz şişme CI'da yakalanır).
-  'index.html': { js: 160, css: 20 },
+  'index.html': { js: 180, css: 40 },
 };
 
 const gzipKB = (path) => gzipSync(readFileSync(path)).length / 1024;

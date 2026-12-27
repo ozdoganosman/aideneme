@@ -127,19 +127,6 @@
   font-size: var(--fs-xs);
 }
 
-.shell-topbar__legacy {
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-  text-decoration: none;
-  white-space: nowrap;
-  padding: var(--sp-2);
-  border-radius: var(--radius-sm);
-}
-.shell-topbar__legacy:hover {
-  color: var(--text-primary);
-  background: var(--surface-2);
-}
-
 .shell-content {
   flex: 1;
   min-height: 0;
@@ -881,6 +868,18 @@
 .pulse__panel h2 {
   font-size: var(--fs-md);
 }
+/* Seçiciler başlığın karşısında, açıklama ALTTA: uzun açıklama başlık
+   satırındayken seçiciler iki ayrı satıra dağılıyordu. */
+.pulse__kontrol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-left: auto;
+}
+.pulse__aciklama {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+}
 .heatmap canvas {
   display: block;
   border-radius: var(--radius-sm);
@@ -1161,10 +1160,30 @@
   flex-direction: column;
   gap: var(--sp-4);
 }
+/* DÖRTLÜ: 8 çarpan + 4 büyüme. Otomatik doldurma sekizinciyi ("Piyasa
+   değeri") tek başına alt satıra atıyordu. */
 .fin__stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-3);
+}
+@media (max-width: 1100px) {
+  .fin__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.fin__uyari {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--warn);
+  background: var(--surface-1);
+  font-size: var(--fs-sm);
+}
+.fin__sol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
 }
 .fin__panel {
   padding: var(--sp-4);
@@ -1382,8 +1401,10 @@
   padding: var(--sp-2) 0 0;
   border: 0;
 }
-.screener__sectors legend {
+.screener__sectors > summary {
   padding: 0;
+  min-height: 24px;
+  cursor: pointer;
   color: var(--text-secondary);
   font-size: var(--fs-xs);
   text-transform: uppercase;
@@ -1832,7 +1853,7 @@
 /* Tek bir toplam skor üç ayrı soruyu karıştırıyordu; başlıklar ayrı. */
 .fin__karne {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--sp-3);
   margin: 0;
   padding: 0;
@@ -2791,6 +2812,9 @@
   cursor: pointer;
   font-weight: 600;
   min-height: 24px;
+}
+.anomali__karne-ozet p {
+  margin: 0 0 var(--sp-2);
 }
 .anomali__karne-ozet {
   margin: var(--sp-3) 0;

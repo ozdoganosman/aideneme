@@ -82,6 +82,8 @@ export interface SektorGetirisi {
   son: number;
   /** Pencerede kullanılan bar sayısı — kısa seride şeffaflık için. */
   bar: number;
+  /** Son barın günü (epoch gün): pencere bu günde bitiyor. */
+  sonGun: number;
 }
 
 /**
@@ -107,10 +109,35 @@ export function sektorGetirileri(
     const son = c.close[c.length - 1];
     const taban = c.close[c.length - 1 - bars];
     if (!(taban > 0) || !Number.isFinite(son)) continue;
-    out.push({ kod, ad, getiri: ((son - taban) / taban) * 100, son, bar: bars });
+    out.push({
+      kod,
+      ad,
+      getiri: ((son - taban) / taban) * 100,
+      son,
+      bar: bars,
+      sonGun: Math.floor(c.time[c.length - 1] / 86400),
+    });
   }
   out.sort((a, b) => b.getiri - a.getiri);
   return out;
+}
+
+/** Bu kadar takvim günü geride kalan endeks aynı listede SIRALANMIYOR. */
+const EN_COK_GECIKME = 7;
+
+/**
+ * Güncel endeksler ile geride kalanları ayırır.
+ *
+ * 27 Ara 2026'da 23 endeksin 22'si 30 Kasım'da, Banka 25 Aralık'ta bitiyordu ve
+ * hepsi "1 ay" başlığı altında tek listede sıralanıyordu — farklı ayların
+ * getirileri yarıştırılıyordu. "Güncel", listedeki en yeni endekse göre.
+ */
+export function guncelAyir(
+  liste: readonly SektorGetirisi[],
+  piyasaGunu: number = Math.max(...liste.map((s) => s.sonGun)),
+): { guncel: SektorGetirisi[]; eski: SektorGetirisi[] } {
+  const eskiMi = (s: SektorGetirisi) => piyasaGunu - s.sonGun > EN_COK_GECIKME;
+  return { guncel: liste.filter((s) => !eskiMi(s)), eski: liste.filter(eskiMi) };
 }
 
 /**

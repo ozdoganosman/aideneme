@@ -21,18 +21,12 @@ const KOK = join(process.cwd(), 'src');
 /** Giriş noktası → o sayfanın YÜKLEDİĞİ stil dosyaları ve kod kökleri. */
 const PAKETLER = [
   {
-    ad: 'next.html (yeni kabuk)',
+    ad: 'uygulama',
     css: ['ui/tokens.css', 'ui/base.css', 'ui/ui.css', 'shell/shell.css'],
     kod: ['ui', 'shell'],
     // Taramanın gerçekten çalıştığını kanıtlayan tanık. Sayı eşiği yerine
     // bilinen bir token: eşik, paket küçüldüğünde anlamsız yere kırılıyor.
     tanik: '--surface-0',
-  },
-  {
-    ad: 'index.html (yayındaki uygulama)',
-    css: ['index.css'],
-    kod: ['components'],
-    tanik: '--up',
   },
 ];
 

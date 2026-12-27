@@ -63,7 +63,11 @@ jobs:
       # indirdikleri. Betik kaldığı yerden devam ediyor.
       - name: Yayındaki veriyi al
         run: |
-          git clone -b gh-pages "https://github.com/${GITHUB_REPOSITORY}.git" _site
+          # GitHub arada bir 403 veriyor (24 Aralık'ta tur bu yüzden kayboldu).
+          for deneme in 1 2 3; do
+            git clone -b gh-pages "https://github.com/${GITHUB_REPOSITORY}.git" _site && break
+            rm -rf _site; sleep $((deneme * 10))
+          done
           mkdir -p public/data
           if [ -d _site/data/bist ]; then cp -r _site/data/bist public/data/; fi
           ls public/data/bist/fundamentals 2>/dev/null | wc -l

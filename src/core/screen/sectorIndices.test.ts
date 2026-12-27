@@ -5,6 +5,7 @@ import {
   sektorAdi,
   sektorEslesmeleri,
   eslesmeHaritasi,
+  guncelAyir,
   sektorGetirileri,
   sektorOzeti,
   sektorunHisseleri,
@@ -236,5 +237,25 @@ describe('resmiSektorunHisseleri', () => {
     for (const { ad } of BIST_SEKTOR_ENDEKSLERI) {
       expect(resmiSektorunHisseleri({ AAA: ad }, ad)).toEqual(['AAA']);
     }
+  });
+});
+
+describe('guncelAyir', () => {
+  it('27 Ara 2026 vakası: 30 Kasım’da kalan endeks 25 Aralık’la aynı listede sıralanmıyor', () => {
+    const satir = (kod: string, sonGun: number) => ({
+      kod,
+      ad: kod,
+      getiri: 1,
+      son: 1,
+      bar: 21,
+      sonGun,
+    });
+    const kasim = 20787;
+    const aralik = 20812;
+    const r = guncelAyir([satir('XULAS', kasim), satir('XBANK', aralik)], aralik);
+    expect(r.guncel.map((s) => s.kod)).toEqual(['XBANK']);
+    expect(r.eski.map((s) => s.kod)).toEqual(['XULAS']);
+    // Hepsi aynı günde kaldıysa bile piyasa günü ileride: hiçbiri "güncel" değil.
+    expect(guncelAyir([satir('XULAS', kasim)], aralik).guncel).toEqual([]);
   });
 });

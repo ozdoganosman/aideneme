@@ -40,6 +40,7 @@ import { MARKETS, MARKET_LABEL, type Market } from '../../data-client/markets';
 import { useAnalysis } from '../useAnalysis';
 import { Announce } from '../Announce';
 import type { UrlState } from '../urlState';
+import { eskiIslemler } from '../eskiKayit';
 
 interface Props {
   state: UrlState;
@@ -47,6 +48,18 @@ interface Props {
 }
 
 const STORAGE_KEY = 'portfolio.txns';
+/** Eski arayüzün işlemleri için karar verildi mi (eklendi ya da yok sayıldı). */
+const ESKI_KARAR_KEY = 'portfolio.eski.v1';
+
+/** Eski arayüzdeki, henüz karar verilmemiş işlemler. */
+function bekleyenEski(): Txn[] {
+  try {
+    if (localStorage.getItem(ESKI_KARAR_KEY)) return [];
+  } catch {
+    return [];
+  }
+  return eskiIslemler();
+}
 
 /** Sabit kimlik: her render'da yeni {} vermek efektleri boşuna tetikler. */
 const EMPTY_SERIES: Record<string, Candles> = {};
@@ -84,6 +97,27 @@ export default function Portfolio({ state, push }: Props) {
   const analysis = useAnalysis(market);
 
   const [txns, setTxns] = useState<Txn[]>(loadTxns);
+  /**
+   * Eski arayüzden kalan işlemler. SORULUYOR, sessizce eklenmiyor: aynı
+   * alışları iki arayüze de girmiş biri için otomatik ekleme portföyü ikiye
+   * katlardı.
+   */
+  const [eski, setEski] = useState<Txn[]>(bekleyenEski);
+  const eskiKarar = (ekle: boolean) => {
+    if (ekle) {
+      setTxns((mevcut) => {
+        const sonraki = [...mevcut, ...eski];
+        saveTxns(sonraki);
+        return sonraki;
+      });
+    }
+    try {
+      localStorage.setItem(ESKI_KARAR_KEY, ekle ? 'eklendi' : 'yok-sayildi');
+    } catch {
+      /* depolama yoksa karar bu oturumla sınırlı */
+    }
+    setEski([]);
+  };
   const [draft, setDraft] = useState({
     symbol: '',
     side: 'buy' as Txn['side'],
@@ -448,6 +482,25 @@ export default function Portfolio({ state, push }: Props) {
           </ul>
         ) : null}
       </section>
+
+      {eski.length > 0 ? (
+        <section className="pf__panel pf__eski" aria-label="Eski arayüzdeki işlemler">
+          <p>
+            Kaldırılan eski arayüzde <strong>{eski.length} işlem</strong> kayıtlı (
+            {[...new Set(eski.map((t) => t.symbol))].slice(0, 6).join(', ')}
+            {new Set(eski.map((t) => t.symbol)).size > 6 ? '…' : ''}).{' '}
+            {txns.length > 0
+              ? 'Aynı işlemleri buraya da girdiyseniz eklemeyin, iki kez sayılır.'
+              : 'Bu deftere eklensin mi?'}
+          </p>
+          <div className="pf__row">
+            <Button variant="primary" onClick={() => eskiKarar(true)}>
+              {eski.length} işlemi ekle
+            </Button>
+            <Button onClick={() => eskiKarar(false)}>Yok say</Button>
+          </div>
+        </section>
+      ) : null}
 
       {txns.length === 0 ? (
         <EmptyState

@@ -559,6 +559,8 @@ def _uyarla(f):
 
 def self_test() -> None:
     """TTM mantığını sentetik dönemlerle sına (ağ gerektirmez)."""
+    # Aşağıdaki kuklaların dönemi 2024/6; bu tarihte GÜNCEL sayılıyorlar.
+    temmuz = float(calendar.timegm((2024, 7, 10, 12, 0, 0)))
     periods = ["2022/12", "2023/3", "2023/6", "2023/9", "2023/12", "2024/3", "2024/6"]
     # Kümülatif gelir: 2023 yılı 400, 2024 ilk yarı 250 (2023 ilk yarı 180 idi).
     values = [300.0, 80.0, 180.0, 290.0, 400.0, 100.0, 250.0]
@@ -588,10 +590,9 @@ def self_test() -> None:
         # Kaydın dönemi (2024/6) o tarihte GÜNCEL: yalnızca eksik sembol sırada.
         # Tarihsiz hâli kusurun kendisini kilitliyordu — "var olan bir daha
         # indirilmez" yüzünden bilançolar üç ay dondu.
-        temmuz = float(calendar.timegm((2024, 7, 10, 12, 0, 0)))
         assert pending_symbols(["AAA", "BBB"], out, now=temmuz) == ["BBB"]
         assert "AAA" in pending_symbols(["AAA", "BBB"], out), "dönemi geçmiş kayıt sırada"
-        assert pending_symbols(["AAA", "BBB"], out, force_all=True) == ["AAA", "BBB"]
+        assert pending_symbols(["AAA", "BBB"], out, force_all=True, now=temmuz) == ["AAA", "BBB"]
 
         found = [r["symbol"] for r in records_on_disk(out)]
         assert found == ["AAA"], f"anlık görüntü diskten kurulmalı: {found}"
@@ -674,14 +675,14 @@ def self_test() -> None:
             return None
 
         for tur in range(MAX_ATTEMPTS):
-            kalan = pending_symbols(["YOK"], out, failures=read_failures(out))
+            kalan = pending_symbols(["YOK"], out, failures=read_failures(out), now=temmuz)
             assert kalan == ["YOK"], f"{tur + 1}. turda hâlâ denenmeli"
             build_all(kalan, out, _uyarla(hep_basarisiz))
 
-        kalan = pending_symbols(["YOK"], out, failures=read_failures(out))
+        kalan = pending_symbols(["YOK"], out, failures=read_failures(out), now=temmuz)
         assert kalan == [], f"{MAX_ATTEMPTS} denemeden sonra listeden düşmeliydi"
         # FORCE_ALL kaynağın düzelmiş olabileceği durumda hepsini geri getirir.
-        assert pending_symbols(["YOK"], out, force_all=True, failures=read_failures(out)) == ["YOK"]
+        assert pending_symbols(["YOK"], out, force_all=True, failures=read_failures(out), now=temmuz) == ["YOK"]
 
         # ...ve EN ESKİ TAZELENEN ÖNCE gelir. Sıra giriş sırası olsaydı
         # zorlamalı tazeleme yakınsamazdı: bütçe listenin yarısına yetiyor ve
@@ -695,7 +696,7 @@ def self_test() -> None:
         (out / "DAMGASIZ.json").write_text(
             json.dumps({"symbol": "DAMGASIZ", "periods": [], "fields": {}}), encoding="utf-8"
         )
-        sira = pending_symbols(["YENI", "ESKI", "DAMGASIZ"], out, force_all=True)
+        sira = pending_symbols(["YENI", "ESKI", "DAMGASIZ"], out, force_all=True, now=temmuz)
         # Damgasız eski kayıt 0 sayılır ve en öne geçer.
         assert sira == ["DAMGASIZ", "ESKI", "YENI"], sira
 
@@ -718,7 +719,7 @@ def self_test() -> None:
                     json.dumps({"symbol": ad, "periods": [], "fields": {}, **kayit}),
                     encoding="utf-8",
                 )
-        bekleyen = pending_symbols(["GUNCEL", "ESKISURUM", "SURUMSUZ", "BOZUK"], out)
+        bekleyen = pending_symbols(["GUNCEL", "ESKISURUM", "SURUMSUZ", "BOZUK"], out, now=temmuz)
         # Güncel sürümlü kayıt listede YOK; kalanlar en eski tazelenen önce
         # (okunamayan kayıt damgasız sayılıp 0 ile en öne geçiyor).
         assert bekleyen == ["BOZUK", "ESKISURUM", "SURUMSUZ"], bekleyen
@@ -734,7 +735,7 @@ def self_test() -> None:
             json.dumps({"symbol": "ZESKI", "periods": [], "fields": {}, "fetched": 100}),
             encoding="utf-8",
         )
-        sirali = pending_symbols(["AYENI", "ZESKI"], out)
+        sirali = pending_symbols(["AYENI", "ZESKI"], out, now=temmuz)
         assert sirali == ["ZESKI", "AYENI"], sirali
 
         # ATLAMA LİSTESİ ESKİ KAYDI VETO EDEMEZ. Yayındaki veride 11 sembol
@@ -753,8 +754,7 @@ def self_test() -> None:
         )
         atlama = {"ATLANAN_VERILI", "ATLANAN_KAYITSIZ"}
         bekleyen2 = pending_symbols(
-            ["ATLANAN_VERILI", "ATLANAN_KAYITSIZ"], out, nostatement=atlama
-        )
+            ["ATLANAN_VERILI", "ATLANAN_KAYITSIZ"], out, nostatement=atlama, now=temmuz)
         # Verili eski kayıt yeniden deneniyor; KAYDI OLMAYAN sembolde liste
         # hâlâ veto ediyor — yoksa endeks/fon her turda boşuna denenirdi.
         assert bekleyen2 == ["ATLANAN_VERILI"], bekleyen2
@@ -772,7 +772,7 @@ def self_test() -> None:
             ),
             encoding="utf-8",
         )
-        assert pending_symbols(["ATLANAN_TAZE"], out, nostatement={"ATLANAN_TAZE"}) == []
+        assert pending_symbols(["ATLANAN_TAZE"], out, nostatement={"ATLANAN_TAZE"}, now=temmuz) == []
         # Bu blokta sonra anlık görüntü kuruluyor; sınama kuklaları kalmasın.
         (out / "ATLANAN_VERILI.json").unlink()
         (out / "ATLANAN_TAZE.json").unlink()
@@ -883,7 +883,7 @@ def self_test() -> None:
         (out / FAILURES_FILE).write_text(json.dumps({"AKBNK": 5}), encoding="utf-8")
         assert read_failures(out) == {}, "sürümsüz dosya eski kuraldandır"
         # ...ve sıfırlanınca sembol yeniden denenir.
-        assert pending_symbols(["AKBNK"], out, failures=read_failures(out)) == ["AKBNK"]
+        assert pending_symbols(["AKBNK"], out, failures=read_failures(out), now=temmuz) == ["AKBNK"]
 
     assert group_order("AKBNK")[0] == "2", "bankada önce UFRS denenmeli"
     assert group_order("AGESA")[0] == "1", "sanayide önce XI_29 denenmeli"
@@ -1000,8 +1000,7 @@ def self_test() -> None:
         # Tablosuz sembol bir daha denenmiyor, hatalı sembol deneniyor.
         kalan = pending_symbols(
             ["AAA", "XU100", "KIRIK"], out,
-            failures=read_failures(out), nostatement=read_nostatement(out),
-        )
+            failures=read_failures(out), nostatement=read_nostatement(out), now=temmuz)
         assert kalan == ["KIRIK"], kalan
         # AĞ ÇÖKTÜĞÜNDE "veriyok" kalıcı sayılmamalı. Kütüphane ağ hatasını da
         # aynı hataya çeviriyor; hiçbir sembol inmediği bir turda 655 sembolü
@@ -1237,6 +1236,10 @@ def self_test() -> None:
     assert son_biten_donem(an(2026, 12, 27)) == "2026/9"
     assert son_biten_donem(an(2027, 1, 1)) == "2026/12"
     assert son_biten_donem(an(2026, 3, 31)) == "2025/12"
+    assert beklenen_donem(an(2026, 12, 27)) == "2026/9"
+    assert beklenen_donem(an(2027, 1, 10)) == "2026/9", "yıl sonu tablosu henüz çıkmaz"
+    assert beklenen_donem(an(2027, 1, 27)) == "2026/12"
+    assert beklenen_donem(an(2026, 4, 5)) == "2025/12"
     aralik = an(2026, 12, 27)
     eskimis = {"periods": ["2026/3", "2026/6"], "fetched": an(2026, 9, 15), "v": EXTRACT_VERSION}
     assert yeni_donem_bekleniyor(eskimis, aralik), "yaşanan vaka"
@@ -1424,6 +1427,18 @@ SEZON_ARALIK_GUN = 3
 SEZON_DISI_ARALIK_GUN = 14
 
 
+def beklenen_donem(now: float) -> str:
+    """
+    Açıklanmaya BAŞLAMIŞ son çeyrek. Yeni biten çeyreğin ilk günlerinde
+    beklenen hâlâ bir öncekidir. TS eşi: src/core/fundamentals/donem.ts.
+    """
+    son = son_biten_donem(now)
+    if (now - ceyrek_sonu(son)) / GUN >= ILK_ACIKLAMA_GUN:
+        return son
+    yil, ay = (int(p) for p in son.split("/")[:2])
+    return f"{yil - 1}/12" if ay == 3 else f"{yil}/{ay - 3}"
+
+
 def yeni_donem_bekleniyor(kayit: dict, now: float) -> bool:
     """
     Kaydın son dönemi biten son çeyrekten ESKİ ve yeniden sormanın vakti gelmiş mi?
@@ -1441,16 +1456,10 @@ def yeni_donem_bekleniyor(kayit: dict, now: float) -> bool:
     donemler = kayit.get("periods") or []
     if not donemler:
         return False
-    beklenen = son_biten_donem(now)
+    beklenen = beklenen_donem(now)
     if donem_sirasi(donemler[-1]) >= donem_sirasi(beklenen):
         return False
     gecen = (now - ceyrek_sonu(beklenen)) / GUN
-    if gecen < ILK_ACIKLAMA_GUN:
-        # Yeni çeyrek henüz açıklanmaz; ama bir ÖNCEKİ çeyrek de eksikse sor.
-        yil, ay = (int(p) for p in beklenen.split("/")[:2])
-        onceki = f"{yil - 1}/12" if ay == 3 else f"{yil}/{ay - 3}"
-        if donem_sirasi(donemler[-1]) >= donem_sirasi(onceki):
-            return False
     try:
         son = max(float(kayit.get("fetched") or 0), float(kayit.get("checked") or 0))
     except (TypeError, ValueError):

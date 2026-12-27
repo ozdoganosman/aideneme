@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { EmptyState, Skeleton, trNum, trPct } from '../../ui';
-import type { AnomaliKarnesi as Karne, KarneKovasi } from '../../core/screen/anomaliKarnesi';
+import {
+  ANLAMLILIK,
+  EN_AZ_OLAY,
+  PRATIK_ESIK,
+  belirgin,
+  fark,
+  sinamaHukmu,
+  type AnomaliKarnesi as Karne,
+  type Hukum,
+  type KarneKovasi,
+} from '../../core/screen/anomaliKarnesi';
 import type { SectorMap } from '../../core/screen/sectors';
 import type { Market } from '../../data-client/markets';
 import type { AnalysisClient } from '../../workers/analysisClient';
@@ -22,16 +32,12 @@ const KOVA_ADI: Record<KarneKovasi, string> = {
   korelasyon: 'Korelasyon kırılması',
 };
 
-/** Hüküm için gereken en az olay; altı "az örnek". */
-const EN_AZ_OLAY = 30;
-const ANLAMLILIK = 0.05;
-/**
- * Pratik eşik (yüzde puan): olay medyanı, aynı hisselerin sıradan günlerinden
- * en az bu kadar ayrışmalı. Gerçek veride görüldü: korelasyon kırılması 5
- * günde p = 0,02 ama medyan −0,01 — istatistiken "anlamlı", pratikte sıfır.
- * Öyle bir satırı "bulgu" diye öne çıkarmak yanıltıcıydı.
- */
-const PRATIK_ESIK = 0.5;
+const HUKUM_ADI: Record<Hukum, string> = {
+  tuttu: 'sonradan da tuttu',
+  zayif: 'yön aynı, kanıt zayıf',
+  tutmadi: 'sonradan tutmadı',
+  olculemedi: 'sonradan ölçülemedi',
+};
 
 function pYaz(p: number): string {
   if (!Number.isFinite(p)) return '—';
@@ -49,8 +55,9 @@ function pYaz(p: number): string {
  * AÇILINCA hesaplanıyor: gerçek veride ~0,6 sn (Node), zayıf makinede birkaç
  * saniye worker işi. Kullanıcının hiç açmayacağı bir tablo için ödenmemeli.
  *
- * Hüküm cümlesi yalnızca en az 30 olay VE p < 0,05 olan kovalar için; geri
- * kalanı tabloda duruyor ama "bir şey buldum" diye öne çıkarılmıyor.
+ * Özet yalnızca KEŞİF döneminde belirgin çıkıp SINAMA döneminde de tutan
+ * sonuçları söylüyor (bkz. çekirdekte "sonradan da tuttu mu"). Tutmayanlar da
+ * adıyla yazılıyor: bir kez görünüp kaybolan sinyal de bilgidir.
  */
 export function AnomaliKarnesi({ market, client, sectors }: Props) {
   const [karne, setKarne] = useState<(Karne & { ms: number }) | null>(null);
@@ -73,34 +80,28 @@ export function AnomaliKarnesi({ market, client, sectors }: Props) {
   };
 
   const ufuklar = karne?.ufuklar ?? [];
-  /** Hüküm: yeterli örnek, anlamlı VE pratikte ayrışan (kova × ufuk). */
+  /** Keşifte belirgin çıkan sonuçlar ve sonradan ne oldukları (kova × ufuk). */
   const bulgular = karne
     ? karne.satirlar.flatMap((s) =>
         ufuklar
-          .map((h) => ({
-            s,
-            h,
-            u: s.ufuk[h],
-            fark: s.ufuk[h].medyanFazla - s.ufuk[h].kontrolFazla,
-          }))
-          .filter(
-            ({ u, fark }) => u.n >= EN_AZ_OLAY && u.p < ANLAMLILIK && Math.abs(fark) >= PRATIK_ESIK,
-          ),
+          .filter((h) => belirgin(s.kesif[h]))
+          .map((h) => ({ s, h, hukum: sinamaHukmu(s.kesif[h], s.sinama[h]) })),
       )
     : [];
-  /** "yukarı açılış boşluğu (20 gün -%1,6)" — kova başına tek parça. */
-  const grupla = (yon: 'geri' | 'ileri') => {
+  /** "hacim patlaması (5 gün -%2,8)" — kova başına tek parça, sınama dönemi sayılarıyla. */
+  const yaz = (secilen: typeof bulgular) => {
     const kovalar = new Map<KarneKovasi, string[]>();
-    for (const b of bulgular) {
-      if (b.fark < 0 !== (yon === 'geri')) continue;
+    for (const b of secilen) {
       const l = kovalar.get(b.s.kova) ?? [];
-      l.push(`${b.h} gün ${trPct(b.u.medyanFazla, 1, true)}`);
+      l.push(`${b.h} gün ${trPct(fark(b.s.sinama[b.h]), 1, true)}`);
       kovalar.set(b.s.kova, l);
     }
-    return [...kovalar].map(([k, l]) => `${KOVA_ADI[k].toLocaleLowerCase('tr')} (${l.join(', ')})`);
+    return [...kovalar]
+      .map(([k, l]) => `${KOVA_ADI[k].toLocaleLowerCase('tr')} (${l.join(', ')})`)
+      .join('; ');
   };
-  const geride = grupla('geri');
-  const onde = grupla('ileri');
+  const tutan = bulgular.filter((b) => b.hukum === 'tuttu');
+  const tutmayan = bulgular.filter((b) => b.hukum !== 'tuttu');
 
   return (
     <details
@@ -122,20 +123,26 @@ export function AnomaliKarnesi({ market, client, sectors }: Props) {
 
       {durum === 'hazir' && karne ? (
         <>
-          <p className="anomali__karne-ozet" aria-live="polite">
-            {trDayIndex(karne.basGun)} – {trDayIndex(karne.sonGun)} ({karne.degerlendirilenGun}{' '}
-            gün):{' '}
-            {bulgular.length === 0
-              ? 'hiçbir sinyal, sonrasında piyasadan belirgin biçimde ayrışmadı.'
-              : [
-                  geride.length
-                    ? `sonrasında piyasanın gerisinde kalanlar — ${geride.join('; ')}`
-                    : '',
-                  onde.length ? `önünde kalanlar — ${onde.join('; ')}` : '',
-                ]
-                  .filter(Boolean)
-                  .join('. ') + '.'}
-          </p>
+          <div className="anomali__karne-ozet" aria-live="polite">
+            <p>
+              Sinyaller {trDayIndex(karne.basGun)} – {trDayIndex(karne.bolmeGunu)} arasında arandı,
+              sonrasında ({trDayIndex(karne.sonGun)} gününe kadar) sınandı.{' '}
+              {bulgular.length === 0
+                ? 'İlk dönemde hiçbir sinyal piyasadan belirgin biçimde ayrışmadı.'
+                : `İlk dönemde belirgin çıkan ${bulgular.length} sonucun ${tutan.length} tanesi sonradan da tuttu.`}
+            </p>
+            {tutan.length > 0 ? (
+              <p>
+                <strong>Tutan:</strong> {yaz(tutan)}. Tipik hisse, kendi sıradan günlerine göre bu
+                kadar {tutan.every((b) => fark(b.s.sinama[b.h]) < 0) ? 'geride kaldı' : 'ayrıştı'}.
+              </p>
+            ) : null}
+            {tutmayan.length > 0 ? (
+              <p className="desk__muted">
+                <strong>Doğrulanmayan:</strong> {yaz(tutmayan)}. Bunlara dayanarak hareket etmeyin.
+              </p>
+            ) : null}
+          </div>
 
           {/* Dar ekranda kendi içinde kayıyor: klavyeyle de kaydırılabilsin
               (VirtualTable ile aynı kalıp). */}
@@ -182,6 +189,14 @@ export function AnomaliKarnesi({ market, client, sectors }: Props) {
                             sıradan günler {trPct(u.kontrolFazla, 2, true)} · p {pYaz(u.p)}
                             {u.n < EN_AZ_OLAY ? ' · az örnek' : ''}
                           </span>
+                          <span className="anomali__karne-alt desk__muted">
+                            ortalama {trPct(u.ortalamaFazla, 2, true)}
+                          </span>
+                          {belirgin(s.kesif[h]) ? (
+                            <span className="anomali__karne-alt">
+                              {HUKUM_ADI[sinamaHukmu(s.kesif[h], s.sinama[h])]}
+                            </span>
+                          ) : null}
                         </td>
                       );
                     })}
@@ -201,10 +216,19 @@ export function AnomaliKarnesi({ market, client, sectors }: Props) {
               yakınsa sonuç sinyalden değil hissenin kendisinden geliyordur.
             </li>
             <li>
-              Özette yalnızca en az {EN_AZ_OLAY} olaylı, p &lt; 0,05 ve sıradan günlerden en az{' '}
-              {trNum(PRATIK_ESIK, 1)} puan ayrışan sonuçlar var. p, gün başına ortalamanın işaret
-              testi (aynı günün olayları bağımsız değil). Pencereler üst üste bindiği için yine de
-              biraz iyimser.
+              “Ortalama”: aynı listeyi eşit parayla alsaydınız, piyasa ortalamasına göre. Medyan
+              eksi, ortalama artı olabilir: tipik hisse geride kalırken birkaç büyük kazanan farkı
+              kapatır.
+            </li>
+            <li>
+              Tablo bütün dönemi gösteriyor. “Sonradan da tuttu”: ilk dönemde en az {EN_AZ_OLAY}{' '}
+              olay, p &lt; {trNum(ANLAMLILIK, 2)} ve sıradan günlerden en az {trNum(PRATIK_ESIK, 1)}{' '}
+              puan ayrışma; ikinci dönemde aynı yönde yine aynı koşullar. İkinci dönem seçimde hiç
+              kullanılmadı.
+            </li>
+            <li>
+              p, gün başına medyan farkın işaret testi (aynı günün olayları bağımsız değil).
+              Pencereler üst üste bindiği için yine de biraz iyimser.
             </li>
             <li>
               Yalnızca bugün işlem gören hisseler var; aradan kotasyondan çıkanlar yok (hayatta

@@ -13,6 +13,7 @@ import {
   type Ratios,
 } from '../../core/fundamentals/metrics';
 import type { FieldId, Financials, FundamentalsSnapshot } from '../../core/fundamentals/types';
+import { beklenenDonem, bilancoEski } from '../../core/fundamentals/donem';
 import { dataClient } from '../../data-client/client';
 import { fundamentalsClient } from '../../data-client/fundamentals';
 import { sectorsClient } from '../../data-client/sectors';
@@ -357,51 +358,171 @@ export function FinancialsPanel({ market, symbol, price, candles }: Props) {
         kapanış çizgisi; mum, indikatör ve çizim araçları grafik sekmesinde.
         Amaç finansal tabloya bakarken fiyatın nerede olduğunu kaybetmemek.
       */}
+      {row && bilancoEski(row.period, Date.now()) ? (
+        <p className="fin__uyari" role="note">
+          <strong>Son bilanço {row.period}.</strong> {beklenenDonem(Date.now())} dönemi bizde henüz
+          yok: çarpanlar güncel fiyatı bu eski kâr ve özkaynakla hesaplıyor.
+        </p>
+      ) : null}
       <div className="fin__ust">
-        {/*
+        <div className="fin__sol">
+          {/*
           KARNE. Tek bir "11 üzerinden 4" sayısı üç ayrı soruyu birbirine
           karıştırıyordu: kârlı ama küçülen bir şirket ile zarar eden ama
           borcunu azaltan bir şirket aynı toplam skoru alabilir — oysa
           kullanıcının sorduğu şey hangisi olduğu. Ölçüt listesi altta
           duruyor: karne bir özet, kara kutu değil.
         */}
-        {karneler ? (
-          <section className="fin__panel" aria-label="Karne">
-            <header>
-              <h3>Karne</h3>
-              <span className="desk__muted">
-                Her başlık kendi ölçütleri üzerinden; veri eksikse madde değerlendirilmez ve PAYDA
-                küçülür ("2/2" ile "2/5" aynı şey değil).
-              </span>
-            </header>
-            <ul className="fin__karne">
-              {karneler.map((b) => {
-                const oran = b.available > 0 ? b.score / b.available : null;
-                const tone =
-                  oran === null ? 'unknown' : oran >= 0.7 ? 'up' : oran >= 0.4 ? 'warn' : 'down';
-                return (
-                  <li key={b.grup} className={`fin__karne-item is-${tone}`}>
-                    <span className="fin__karne-score">
-                      {b.available > 0 ? `${b.score}/${b.available}` : '—'}
-                    </span>
-                    <span className="fin__karne-label">{b.grup}</span>
-                    {/* Halka: oranı renkten BAĞIMSIZ da okunur kılıyor. */}
-                    <span
-                      className="fin__karne-bar"
-                      aria-hidden="true"
-                      style={{ ['--oran' as string]: `${Math.round((oran ?? 0) * 100)}%` }}
-                    />
-                    <span className="visually-hidden">
-                      {b.available > 0
-                        ? `${b.grup}: ${b.available} ölçütün ${b.score} tanesi karşılandı`
-                        : `${b.grup}: değerlendirilebilecek veri yok`}
-                    </span>
-                  </li>
-                );
+          {karneler ? (
+            <section className="fin__panel" aria-label="Karne">
+              <header>
+                <h3>Karne</h3>
+                <span className="desk__muted">
+                  Her başlık kendi ölçütleri üzerinden; veri eksikse madde değerlendirilmez ve PAYDA
+                  küçülür ("2/2" ile "2/5" aynı şey değil).
+                </span>
+              </header>
+              <ul className="fin__karne">
+                {karneler.map((b) => {
+                  const oran = b.available > 0 ? b.score / b.available : null;
+                  const tone =
+                    oran === null ? 'unknown' : oran >= 0.7 ? 'up' : oran >= 0.4 ? 'warn' : 'down';
+                  return (
+                    <li key={b.grup} className={`fin__karne-item is-${tone}`}>
+                      <span className="fin__karne-score">
+                        {b.available > 0 ? `${b.score}/${b.available}` : '—'}
+                      </span>
+                      <span className="fin__karne-label">{b.grup}</span>
+                      {/* Halka: oranı renkten BAĞIMSIZ da okunur kılıyor. */}
+                      <span
+                        className="fin__karne-bar"
+                        aria-hidden="true"
+                        style={{ ['--oran' as string]: `${Math.round((oran ?? 0) * 100)}%` }}
+                      />
+                      <span className="visually-hidden">
+                        {b.available > 0
+                          ? `${b.grup}: ${b.available} ölçütün ${b.score} tanesi karşılandı`
+                          : `${b.grup}: değerlendirilebilecek veri yok`}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+          <section className="fin__stats" aria-label="Çarpanlar">
+            <Stat
+              label="F/K"
+              value={fmtRatio(ratios?.pe ?? null, 1)}
+              hint={row ? `dönem ${row.period}` : undefined}
+              provenance={prov(
+                'F/K',
+                'Piyasa değeri ÷ son 12 ay net kâr. Zarar eden şirkette boş bırakılır: negatif F/K sıralamada "ucuz" gibi görünür.',
+                {
+                  iyi: '10’un altı — kâra göre ucuz. Ama ucuzluk tek başına iyi haber değil: piyasa düşen bir kârı fiyatlıyor olabilir.',
+                  kotu: '25’in üstü — fiyat, henüz gerçekleşmemiş bir büyümeyi peşinen ödüyor. Büyüme gelmezse düzeltme sert olur.',
+                  anlamsiz:
+                    'Zarar eden şirkette (boş bırakılır), tek seferlik kâr varsa (varlık satışı, kur farkı) ve sektörler arası karşılaştırmada. Bankayla perakendeciyi aynı F/K ile sıralamak anlamsızdır.',
+                },
+              )}
+            />
+            <Stat
+              label="PD/DD"
+              value={fmtRatio(ratios?.pb ?? null)}
+              provenance={prov('PD/DD', 'Piyasa değeri ÷ özkaynak (ana ortaklık payı).', {
+                iyi: '1’in altı — şirket defter değerinin altında fiyatlanıyor. Bankada ve varlığı ağır sanayide anlamlı bir ölçüdür.',
+                kotu: '3’ün üstü — ödenen bedelin çoğu defterde görünmeyen beklenti.',
+                anlamsiz:
+                  'Özkaynak negatifse (boş bırakılır) ve varlığının çoğu maddi olmayan şirkette (yazılım, hizmet): defter değeri şirketin gerçek varlığını temsil etmez.',
               })}
-            </ul>
+            />
+            <Stat
+              label="PD/Satış"
+              value={fmtRatio(ratios?.ps ?? null)}
+              provenance={prov(
+                'PD/Satış',
+                'Piyasa değeri ÷ son 12 ay satış geliri. Zarar eden ya da kârı dalgalanan şirkette F/K anlamsızlaşır, satış ise pozitif kalır — bu yüzden bir yedek çarpandır, daha iyi bir çarpan değil. Bankada "satış" faiz geliridir; sanayi şirketiyle aynı ölçekte okunamaz.',
+                {
+                  iyi: '1’in altı — her 1 TL satış için 1 TL’den az ödeniyor. Marjı yüksek şirkette bu oran nadiren bu kadar düşer.',
+                  kotu: '5’in üstü — satışa göre pahalı. Marj düşükse (perakende, inşaat) bu oran çok daha erken pahalıya geçer.',
+                  anlamsiz:
+                    'Bankada (satış = faiz geliri) ve farklı marjlı sektörleri karşılaştırırken. Yazılım şirketinin 5’i ile marketin 0,3’ü aynı şeyi anlatmaz.',
+                },
+              )}
+            />
+            <Stat
+              label="Özkaynak kârlılığı"
+              value={fmtPct(ratios?.roePct ?? null)}
+              provenance={prov(
+                'Özkaynak kârlılığı (ROE)',
+                'Son 12 ay net kâr ÷ özkaynak. Borçla büyüyen şirkette YÜKSEK çıkar: özkaynak küçüldükçe oran şişer, bu yüzden Borç/Özkaynak ile birlikte okunmalı.',
+                {
+                  iyi: '%20’nin üstü — şirket kendi sermayesini verimli çeviriyor. Yanında Borç/Özkaynak düşükse gerçekten iyi.',
+                  kotu: '%10’un altı — sermaye mevduat kadar bile getirmiyor olabilir; yüksek enflasyonda bu reel kayıptır.',
+                  anlamsiz:
+                    'Özkaynak negatif ya da çok küçükken: oran şişer, hatta işaret çevirir. Yüksek borçla elde edilen %40, düşük borçla elde edilen %20’den iyi değildir.',
+                },
+              )}
+            />
+            <Stat
+              label="Net marj"
+              value={fmtPct(ratios?.netMarginPct ?? null)}
+              provenance={prov(
+                'Net marj',
+                'Son 12 ay net kâr ÷ son 12 ay satış geliri. Tek seferlik kalemler (varlık satışı, kur farkı) net kârı şişirip marjı gerçek faaliyetten kopuk gösterebilir.',
+                {
+                  iyi: '%15’in üstü — satışın önemli kısmı kâra dönüyor.',
+                  kotu: '%3’ün altı ya da negatif — küçük bir maliyet artışı şirketi zarara geçirir.',
+                  anlamsiz:
+                    'Tek seferlik kalem varsa ve sektörler arasında: marketin %2’si normal, yazılımın %2’si kötüdür.',
+                },
+              )}
+            />
+            <Stat
+              label="Brüt marj"
+              value={fmtPct(ratios?.grossMarginPct ?? null)}
+              provenance={prov(
+                'Brüt marj',
+                'Son 12 ay brüt kâr ÷ satış geliri. Satılan malın maliyeti dışındaki giderleri içermez; faaliyet verimliliğini değil FİYATLAMA gücünü ölçer.',
+                {
+                  iyi: '%35’in üstü — şirket fiyatını maliyetine bakmadan koyabiliyor (marka, patent, ölçek).',
+                  kotu: '%15’in altı — rekabet fiyatı belirliyor; maliyet şoku doğrudan kâra vurur.',
+                  anlamsiz:
+                    'Bankada ve brüt kâr satırı olmayan tablolarda. Ayrıca sektör farkı çok büyük: toptancıda %10 normaldir.',
+                },
+              )}
+            />
+            <Stat
+              label="Borç/Özkaynak"
+              value={fmtRatio(ratios?.debtToEquity ?? null)}
+              hint={`net borç ${fmtMoney(ratios?.netDebt ?? null)}`}
+              provenance={prov(
+                'Borç/Özkaynak',
+                'Toplam yükümlülük ÷ özkaynak. Yükümlülüğün tamamı finansal borç değildir (ticari borçlar, karşılıklar da içinde); bankada oran yapısı gereği çok yüksektir ve sanayi şirketiyle karşılaştırılamaz. Yanındaki net borç, finansal borçtan nakit düşülerek hesaplanır.',
+                {
+                  iyi: '1’in altı — yükümlülükler özkaynaktan küçük; faiz artışına dayanıklı.',
+                  kotu: '2’nin üstü — kâr faize gidiyor olabilir; daralan bir dönemde ilk kırılan yer burasıdır.',
+                  anlamsiz:
+                    'Bankada ve sigortada: oran yapısı gereği 8–10’dur, bu bir uyarı değil iş modelidir. Ayrıca özkaynak negatifken oran hiçbir şey anlatmaz.',
+                },
+              )}
+            />
+            <Stat
+              label="Piyasa değeri"
+              value={fmtMoney(ratios?.marketCap ?? null)}
+              provenance={prov(
+                'Piyasa değeri',
+                "Son fiyat × ödenmiş sermaye. BIST'te nominal değer 1 TL olduğu için ödenmiş sermaye ≈ pay adedi; nominal değeri farklı şirketlerde bu yaklaşım sapar.",
+                {
+                  iyi: 'İyi ya da kötüsü yok — bu bir BÜYÜKLÜK ölçüsü, bir değerleme değil.',
+                  kotu: 'Küçük piyasa değerinde işlem hacmi de küçüktür: pozisyondan çıkmak fiyatı bozabilir.',
+                  anlamsiz:
+                    'Nominal değeri 1 TL olmayan şirkette: pay adedi ödenmiş sermayeye eşit değildir, sayı sapar.',
+                },
+              )}
+            />
           </section>
-        ) : null}
+        </div>
         {mini ? (
           <section className="fin__panel fin__mini" aria-label="Fiyat (dar grafik)">
             <header>
@@ -412,126 +533,13 @@ export function FinancialsPanel({ market, symbol, price, candles }: Props) {
               series={[
                 { label: symbol, color: 'var(--accent)', time: mini.time, values: mini.values },
               ]}
-              height={150}
+              height={292}
               unit="compact"
               ariaLabel={`${symbol} kapanış fiyatı, son ${mini.values.length} işlem günü`}
             />
           </section>
         ) : null}
       </div>
-
-      <section className="fin__stats" aria-label="Çarpanlar">
-        <Stat
-          label="F/K"
-          value={fmtRatio(ratios?.pe ?? null, 1)}
-          hint={row ? `dönem ${row.period}` : undefined}
-          provenance={prov(
-            'F/K',
-            'Piyasa değeri ÷ son 12 ay net kâr. Zarar eden şirkette boş bırakılır: negatif F/K sıralamada "ucuz" gibi görünür.',
-            {
-              iyi: '10’un altı — kâra göre ucuz. Ama ucuzluk tek başına iyi haber değil: piyasa düşen bir kârı fiyatlıyor olabilir.',
-              kotu: '25’in üstü — fiyat, henüz gerçekleşmemiş bir büyümeyi peşinen ödüyor. Büyüme gelmezse düzeltme sert olur.',
-              anlamsiz:
-                'Zarar eden şirkette (boş bırakılır), tek seferlik kâr varsa (varlık satışı, kur farkı) ve sektörler arası karşılaştırmada. Bankayla perakendeciyi aynı F/K ile sıralamak anlamsızdır.',
-            },
-          )}
-        />
-        <Stat
-          label="PD/DD"
-          value={fmtRatio(ratios?.pb ?? null)}
-          provenance={prov('PD/DD', 'Piyasa değeri ÷ özkaynak (ana ortaklık payı).', {
-            iyi: '1’in altı — şirket defter değerinin altında fiyatlanıyor. Bankada ve varlığı ağır sanayide anlamlı bir ölçüdür.',
-            kotu: '3’ün üstü — ödenen bedelin çoğu defterde görünmeyen beklenti.',
-            anlamsiz:
-              'Özkaynak negatifse (boş bırakılır) ve varlığının çoğu maddi olmayan şirkette (yazılım, hizmet): defter değeri şirketin gerçek varlığını temsil etmez.',
-          })}
-        />
-        <Stat
-          label="PD/Satış"
-          value={fmtRatio(ratios?.ps ?? null)}
-          provenance={prov(
-            'PD/Satış',
-            'Piyasa değeri ÷ son 12 ay satış geliri. Zarar eden ya da kârı dalgalanan şirkette F/K anlamsızlaşır, satış ise pozitif kalır — bu yüzden bir yedek çarpandır, daha iyi bir çarpan değil. Bankada "satış" faiz geliridir; sanayi şirketiyle aynı ölçekte okunamaz.',
-            {
-              iyi: '1’in altı — her 1 TL satış için 1 TL’den az ödeniyor. Marjı yüksek şirkette bu oran nadiren bu kadar düşer.',
-              kotu: '5’in üstü — satışa göre pahalı. Marj düşükse (perakende, inşaat) bu oran çok daha erken pahalıya geçer.',
-              anlamsiz:
-                'Bankada (satış = faiz geliri) ve farklı marjlı sektörleri karşılaştırırken. Yazılım şirketinin 5’i ile marketin 0,3’ü aynı şeyi anlatmaz.',
-            },
-          )}
-        />
-        <Stat
-          label="Özkaynak kârlılığı"
-          value={fmtPct(ratios?.roePct ?? null)}
-          provenance={prov(
-            'Özkaynak kârlılığı (ROE)',
-            'Son 12 ay net kâr ÷ özkaynak. Borçla büyüyen şirkette YÜKSEK çıkar: özkaynak küçüldükçe oran şişer, bu yüzden Borç/Özkaynak ile birlikte okunmalı.',
-            {
-              iyi: '%20’nin üstü — şirket kendi sermayesini verimli çeviriyor. Yanında Borç/Özkaynak düşükse gerçekten iyi.',
-              kotu: '%10’un altı — sermaye mevduat kadar bile getirmiyor olabilir; yüksek enflasyonda bu reel kayıptır.',
-              anlamsiz:
-                'Özkaynak negatif ya da çok küçükken: oran şişer, hatta işaret çevirir. Yüksek borçla elde edilen %40, düşük borçla elde edilen %20’den iyi değildir.',
-            },
-          )}
-        />
-        <Stat
-          label="Net marj"
-          value={fmtPct(ratios?.netMarginPct ?? null)}
-          provenance={prov(
-            'Net marj',
-            'Son 12 ay net kâr ÷ son 12 ay satış geliri. Tek seferlik kalemler (varlık satışı, kur farkı) net kârı şişirip marjı gerçek faaliyetten kopuk gösterebilir.',
-            {
-              iyi: '%15’in üstü — satışın önemli kısmı kâra dönüyor.',
-              kotu: '%3’ün altı ya da negatif — küçük bir maliyet artışı şirketi zarara geçirir.',
-              anlamsiz:
-                'Tek seferlik kalem varsa ve sektörler arasında: marketin %2’si normal, yazılımın %2’si kötüdür.',
-            },
-          )}
-        />
-        <Stat
-          label="Brüt marj"
-          value={fmtPct(ratios?.grossMarginPct ?? null)}
-          provenance={prov(
-            'Brüt marj',
-            'Son 12 ay brüt kâr ÷ satış geliri. Satılan malın maliyeti dışındaki giderleri içermez; faaliyet verimliliğini değil FİYATLAMA gücünü ölçer.',
-            {
-              iyi: '%35’in üstü — şirket fiyatını maliyetine bakmadan koyabiliyor (marka, patent, ölçek).',
-              kotu: '%15’in altı — rekabet fiyatı belirliyor; maliyet şoku doğrudan kâra vurur.',
-              anlamsiz:
-                'Bankada ve brüt kâr satırı olmayan tablolarda. Ayrıca sektör farkı çok büyük: toptancıda %10 normaldir.',
-            },
-          )}
-        />
-        <Stat
-          label="Borç/Özkaynak"
-          value={fmtRatio(ratios?.debtToEquity ?? null)}
-          hint={`net borç ${fmtMoney(ratios?.netDebt ?? null)}`}
-          provenance={prov(
-            'Borç/Özkaynak',
-            'Toplam yükümlülük ÷ özkaynak. Yükümlülüğün tamamı finansal borç değildir (ticari borçlar, karşılıklar da içinde); bankada oran yapısı gereği çok yüksektir ve sanayi şirketiyle karşılaştırılamaz. Yanındaki net borç, finansal borçtan nakit düşülerek hesaplanır.',
-            {
-              iyi: '1’in altı — yükümlülükler özkaynaktan küçük; faiz artışına dayanıklı.',
-              kotu: '2’nin üstü — kâr faize gidiyor olabilir; daralan bir dönemde ilk kırılan yer burasıdır.',
-              anlamsiz:
-                'Bankada ve sigortada: oran yapısı gereği 8–10’dur, bu bir uyarı değil iş modelidir. Ayrıca özkaynak negatifken oran hiçbir şey anlatmaz.',
-            },
-          )}
-        />
-        <Stat
-          label="Piyasa değeri"
-          value={fmtMoney(ratios?.marketCap ?? null)}
-          provenance={prov(
-            'Piyasa değeri',
-            "Son fiyat × ödenmiş sermaye. BIST'te nominal değer 1 TL olduğu için ödenmiş sermaye ≈ pay adedi; nominal değeri farklı şirketlerde bu yaklaşım sapar.",
-            {
-              iyi: 'İyi ya da kötüsü yok — bu bir BÜYÜKLÜK ölçüsü, bir değerleme değil.',
-              kotu: 'Küçük piyasa değerinde işlem hacmi de küçüktür: pozisyondan çıkmak fiyatı bozabilir.',
-              anlamsiz:
-                'Nominal değeri 1 TL olmayan şirkette: pay adedi ödenmiş sermayeye eşit değildir, sayı sapar.',
-            },
-          )}
-        />
-      </section>
 
       {g ? (
         <section className="fin__stats" aria-label="Büyüme">
