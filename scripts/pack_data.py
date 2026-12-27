@@ -137,7 +137,7 @@ def hisse_disi(market_name: str) -> set[str]:
 META_FILES = {
     "symbols.json", "quotes.json", "names.json", "spark.json",
     "screener.json", "manifest.json", "strategies.json",
-    "sectors.json", "sectors-tani.json", "fx.json", "endeks-kaynak.json",
+    "sectors.json", "sectors-tani.json", "fx.json", "endeks-kaynak.json", "tufe.json",
 }
 
 # YAYINDA KALACAK yardımcı JSON'lar. Sembol başına ham JSON'lar yayımlanmıyor:
@@ -145,6 +145,7 @@ META_FILES = {
 # okuyordu. `symbols.json` bilanço taramasının sembol listesi.
 YAYIN_DOSYALARI = {
     "sectors.json", "sectors-tani.json", "fx.json", "symbols.json", "endeks-kaynak.json",
+    "tufe.json",
 }
 
 

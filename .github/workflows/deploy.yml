@@ -109,6 +109,12 @@ jobs:
       - name: Kolonsal veri paketi
         run: python scripts/pack_data.py --market all --bundle-bars 250 --verify
 
+      # Resmî TÜFE derlemeye giriyor (src/core/data/tufe.json); reel getiri
+      # hesabı ondan. Alınamazsa eldeki kopya kalır.
+      - name: TÜFE (TCMB)
+        continue-on-error: true
+        run: python scripts/build_tufe.py
+
       - run: npm ci
       - run: npm run build
 

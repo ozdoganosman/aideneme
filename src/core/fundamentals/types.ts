@@ -27,6 +27,12 @@ export interface Financials {
   missing: FieldId[];
   /** İş Yatırım finansal grup kodu ("1" sanayi, "2" banka). */
   group?: string;
+  /**
+   * Dönemin BİZE ulaştığı gün (unix sn). Kaynak açıklanma tarihini vermiyor;
+   * gerçek gün `once` ile `geldi` arasında. 28 Aralık 2026'dan önce gelen
+   * dönemlerde yok — bilinmiyor ve uydurulmuyor.
+   */
+  gelis?: Record<string, { once: number; geldi: number; satir?: SnapshotRow }>;
 }
 
 export interface SnapshotRow {

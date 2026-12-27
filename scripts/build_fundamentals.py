@@ -1278,10 +1278,29 @@ def self_test() -> None:
             lambda s: ({**y, "symbol": s, "fetched": int(time.time())}, "ok") if s == "GELEN" else (None, "hata"),
         )
         assert len(kayitlar) == 2, "sembol iki kez sayılmamalı"
-        assert kayit_oku(out, "GELEN")["periods"][-1] == "2026/9"
+        gelen = kayit_oku(out, "GELEN")
+        assert gelen["periods"][-1] == "2026/9"
+        # Uçtan uca: yeni dönem geldiği turda damgalanıyor.
+        assert gelen["gelis"]["2026/9"]["once"] == 1 and gelen["gelis"]["2026/9"]["geldi"] > 1
+        assert gelen["gelis"]["2026/9"]["satir"]["period"] == "2026/9"
+        assert "gelis" not in kayit_oku(out, "DUSEN"), "gelmeyen döneme gün uydurulmaz"
         dusen = kayit_oku(out, "DUSEN")
         assert dusen["periods"] == e["periods"] and dusen["checked"] > 0
         assert not yeni_donem_bekleniyor(dusen, time.time()), "aynı gün yeniden sorulmaz"
+
+    # GELİŞ GÜNÜ: bilinmeyen gün uydurulmuyor, yazılan gün değişmiyor.
+    alanlar = lambda *v: {f: list(v) for f in FIELDS}  # noqa: E731
+    g_eski = {"symbol": "G", "periods": ["2025/12", "2026/9"], "fields": alanlar(1.0, 2.0), "fetched": 100}
+    g_yeni = {"symbol": "G", "periods": ["2025/12", "2026/9", "2026/12"], "fields": alanlar(1.0, 2.0, 3.0), "fetched": 900}
+    assert "gelis" not in gelis_isle(None, g_yeni, 900), "ilk çekiliş: gün bilinmiyor"
+    assert "gelis" not in gelis_isle(g_eski, g_eski, 900), "yeni dönem yok"
+    dolan = {**g_eski, "periods": ["2024/12", "2025/12", "2026/9"], "fields": alanlar(0.5, 1.0, 2.0)}
+    assert "gelis" not in gelis_isle(g_eski, dolan, 900), "sonradan kapanan eski yıl yeni bilanço değil"
+    damgali = gelis_isle(g_eski, g_yeni, 900)
+    d = damgali["gelis"]["2026/12"]
+    assert (d["once"], d["geldi"], d["satir"]["netIncomeTtm"]) == (100, 900, 3.0), d
+    duzeltilmis = {**g_yeni, "fields": alanlar(1.0, 2.0, 7.0), "fetched": 2000}
+    assert gelis_isle(damgali, duzeltilmis, 2000)["gelis"]["2026/12"] == d, "damga ve o günün rakamı sabit"
 
     print("[fund] self-test tamam")
 
@@ -1508,6 +1527,37 @@ def birlestir(eski: dict | None, yeni: dict) -> dict:
         "fields": alanlar,
         "missing": [a for a in FIELDS if all(v is None for v in alanlar[a])],
     }
+
+
+def gelis_isle(eski: dict | None, birlesik: dict, now: float) -> dict:
+    """
+    BİLANÇONUN BİZE ULAŞTIĞI GÜN.
+
+    Kaynak "bu tablo ne zaman açıklandı" bilgisini vermiyor; bu yüzden temel
+    ölçütlü bir filtre geçmişte sınanamıyor (o gün bilinmeyen bilançoyu
+    kullanmak geleceği görmektir). Geriye dönük doldurulamaz, ama bugünden
+    itibaren kaydedilebilir.
+
+    `gelis[donem]`:
+      once   dönemin HENÜZ OLMADIĞI son başarılı sorgu (unix sn)
+      geldi  ilk görüldüğü sorgu — açıklanma günü bu ikisinin arasında
+      satir  o gün taramanın gördüğü değerler. Enflasyon düzeltmesi geçmiş
+             dönemleri sonradan değiştiriyor; bugünkü rakam o günün rakamı değil.
+
+    Yalnızca elimizdeki son dönemden YENİ olan damgalanıyor. İlk kez çekilen
+    sembol ya da sonradan kapanan eski bir yıl için gün BİLİNMİYOR ve
+    uydurulmuyor. Damga bir kez yazılır, sonraki tazelemeler değiştirmez.
+    """
+    gelis = dict((eski or {}).get("gelis") or {})
+    if eski and eski.get("periods") and birlesik.get("periods"):
+        son = birlesik["periods"][-1]
+        if son not in gelis and donem_sirasi(son) > max(map(donem_sirasi, eski["periods"])):
+            gelis[son] = {
+                "once": int(eski.get("fetched") or 0),
+                "geldi": int(now),
+                "satir": build_snapshot([birlesik])["symbols"][birlesik["symbol"]],
+            }
+    return {**birlesik, "gelis": gelis} if gelis else birlesik
 
 
 def kayit_oku(out_dir: Path, sembol: str) -> dict | None:
@@ -1894,7 +1944,10 @@ def build_all(
         # sonra bile eski sayaç sembolü gereksiz yere listeden düşürürdü.
         if failures.pop(symbol, None) is not None:
             write_failures(failures, out_dir)
-        record = birlestir(kayit_oku(out_dir, symbol), {**record, "v": EXTRACT_VERSION})
+        onceki = kayit_oku(out_dir, symbol)
+        record = gelis_isle(
+            onceki, birlestir(onceki, {**record, "v": EXTRACT_VERSION}), time.time()
+        )
         # AYIKLAMA SÜRÜMÜ, diske yazan TEK noktada veriliyor. Ayıklayıcının
         # içinde damgalamak yetmiyordu: kaydı üreten her yol oradan geçmiyor
         # ve damgasız dosya artımlı turda "güncel" sayılırdı.
