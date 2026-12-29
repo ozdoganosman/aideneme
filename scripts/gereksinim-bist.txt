@@ -1,0 +1,5 @@
+# SÜRÜM SABİT. 28 Aralık 2026'da çıkan 0.12+ fiyat kaynağını TradingView'dan
+# Yahoo'ya çevirdi ve her sembolü ayrıca İş Yatırım'a soruyor: 659 sembol gece
+# dağıtımının 30 dakikasına sığmadı, o günün verisi yayına girmedi.
+# Yükseltmeden önce kaynak-denemesi iş akışında denenmeli.
+borsapy==0.11.0

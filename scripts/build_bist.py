@@ -4,7 +4,7 @@ public/data/bist/ altına statik JSON yazar. Tarayıcı bunları kendi origin'in
 okur: proxy/key/CORS gerekmez.
 
 Çalıştırma:
-  pip install borsapy numpy
+  pip install -r scripts/gereksinim-bist.txt numpy
   python scripts/build_bist.py
 """
 from __future__ import annotations
