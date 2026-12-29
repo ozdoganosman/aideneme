@@ -11,6 +11,15 @@ import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+# GEÇİCİ: eski sürüm artık yayımlanmayan bir paketi içe aktarıyor; fiyat
+# geçmişi onu kullanmıyor. Yalnızca ölçüm için boş bir yer tutucu.
+import sys
+import types
+if "--eski" in sys.argv:
+    _bos = types.ModuleType("tradingview_screener")
+    _bos.Query = _bos.col = None
+    sys.modules["tradingview_screener"] = _bos
+
 from build_bist import MAX_WORKERS, OUT, _fetch_one, load_symbols
 
 ORNEK = ["THYAO", "GARAN", "ASELS", "BIMAS", "EREGL", "SASA", "KCHOL", "SISE", "ISCTR",
@@ -29,9 +38,13 @@ def main() -> int:
         if not recs:
             kusur.append(f"{sym}: veri yok")
             continue
+        for r in recs:
+            r["t"] += 3 * 3600  # İstanbul günü
         gun = time.strftime("%Y-%m-%d", time.gmtime(recs[-1]["t"]))
         yol = OUT / f"{sym}.json"
         eski = {r["t"] // 86400: r["c"] for r in json.loads(yol.read_text())["data"]} if yol.exists() else {}
+        oran_yil = [r["c"] / eski[r["t"] // 86400] for r in recs[-255:-1] if eski.get(r["t"] // 86400)]
+        print(f"[dene] {sym}: son yıl eşleşen {len(oran_yil)}, %1'den fazla sapan {sum(abs(o - 1) > 0.01 for o in oran_yil)}")
         oran = [r["c"] / eski[r["t"] // 86400] for r in recs[:-5] if eski.get(r["t"] // 86400)]
         # Bölünme sonrası bütün seri aynı katsayıyla kayabilir; bakılan şey
         # eşleşen gün sayısı ve oranın seri boyunca aynı kalması.
