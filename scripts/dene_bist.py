@@ -41,7 +41,8 @@ def main() -> int:
         sapan = sum(abs(o / orta - 1) > 0.01 for o in oran)
         if oran and sapan > 0.02 * len(oran):
             kusur.append(f"{sym}: {sapan}/{len(oran)} gün yayındaki seriden %1'den fazla sapıyor")
-        print(f"[dene] {sym}: {len(recs)} bar, son {gun} {recs[-1]['c']}, oran {orta:.4f}, sapan {sapan}/{len(oran)}")
+        print(f"[dene] {sym}: {len(recs)} bar, son {gun} {recs[-1]['c']}, oran {orta:.4f}, sapan {sapan}/{len(oran)}, "
+              f"boş açılış {sum(r['o'] != r['o'] for r in recs)}, sıfır hacim {sum(not r['v'] for r in recs)}")
     toplam = sn / len(ORNEK) * len(load_symbols()) / 60
     print(f"[dene] {sn:.0f} sn; bütün liste için tahmin {toplam:.1f} dk")
     if toplam > SINIR_DK:
