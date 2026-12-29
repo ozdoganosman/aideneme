@@ -18,6 +18,11 @@ vi.mock('../../data-client/fx', () => ({
   fxClient: { series: (...a: unknown[]) => fxFn(...a) },
 }));
 
+const sermayeFn = vi.fn();
+vi.mock('../../data-client/sermaye', () => ({
+  sermayeClient: { dosya: (...a: unknown[]) => sermayeFn(...a) },
+}));
+
 const seriesFn = vi.fn();
 vi.mock('../../data-client/client', () => ({
   dataClient: { series: (...a: unknown[]) => seriesFn(...a) },
@@ -47,6 +52,7 @@ const STATE = { v: 'portfoy', m: 'bist', s: '', tf: 'D', cmp: '' };
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  sermayeFn.mockResolvedValue(null);
   fxFn.mockResolvedValue(null); // varsayılan: kur serisi yok
   seriesFn.mockImplementation((_market: string, symbol: string) =>
     Promise.resolve({ candles: series(symbol === 'THYAO' ? 30 : 20), entry: {}, fromCache: true }),
@@ -236,5 +242,51 @@ describe('Portföy — döviz bazlı getiri', () => {
     await waitFor(() =>
       expect(screen.getByText('ilk işlem kur serisinden eski')).toBeInTheDocument(),
     );
+  });
+});
+
+describe('Portföy — temettü ve bölünme', () => {
+  const gun = Math.floor(Date.UTC(2021, 0, 4) / 1000 / DAY_SECONDS);
+  const dosya = {
+    generated: 1,
+    semboller: {
+      THYAO: {
+        t: 1,
+        temettu: [[gun + 10, 2, 1.7]],
+        artirim: [
+          [gun + 20, 100, 0],
+          [gun + 30, 0, 50],
+        ],
+      },
+    },
+  };
+
+  it('bedelsiz adedi, temettü nakdi artırır; kapatınca ikisi de geri alınır', async () => {
+    sermayeFn.mockResolvedValue(dosya);
+    const user = userEvent.setup();
+    render(<Portfolio state={STATE} push={push} />);
+    await addPosition(user, 'THYAO', 100, 40, '2021-01-04');
+
+    const panel = await screen.findByRole('region', { name: 'Temettü ve bölünmeler' });
+    // 200 hisse × 30; bölünme sayılmasa 3.000 olurdu.
+    await waitFor(() => expect(screen.getAllByText('6.000').length).toBeGreaterThan(0));
+    expect(within(panel).getByText(/%100 bedelsiz: \+100 hisse/)).toBeInTheDocument();
+    expect(within(panel).getByText(/net 1,70 TL temettü: \+170 TL/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Bedelli artırım/)).toHaveTextContent('%50');
+    expect(within(panel).queryByRole('note')).toBeNull();
+
+    await user.click(within(panel).getByRole('checkbox', { name: 'Hesaba kat' }));
+    await waitFor(() => expect(screen.getAllByText('3.000').length).toBeGreaterThan(0));
+    expect(screen.getByText('sayılmıyor')).toBeInTheDocument();
+  });
+
+  it('düzeltilmiş fiyatla girilmiş işlemde uyarır', async () => {
+    sermayeFn.mockResolvedValue(dosya);
+    const user = userEvent.setup();
+    render(<Portfolio state={STATE} push={push} />);
+    // O günkü düzeltilmiş kapanış 10; gerçek fiyat 20 olurdu.
+    await addPosition(user, 'THYAO', 100, 10, '2021-01-04');
+    const panel = await screen.findByRole('region', { name: 'Temettü ve bölünmeler' });
+    expect(await within(panel).findByRole('note')).toHaveTextContent('iki kez');
   });
 });

@@ -27,6 +27,12 @@ export interface Financials {
   missing: FieldId[];
   /** İş Yatırım finansal grup kodu ("1" sanayi, "2" banka). */
   group?: string;
+  /**
+   * Dönemin BİZE ulaştığı gün (unix sn). Kaynak açıklanma tarihini vermiyor;
+   * gerçek gün `once` ile `geldi` arasında. 28 Aralık 2026'dan önce gelen
+   * dönemlerde yok — bilinmiyor ve uydurulmuyor.
+   */
+  gelis?: Record<string, { once: number; geldi: number; satir?: SnapshotRow }>;
 }
 
 export interface SnapshotRow {
@@ -52,6 +58,8 @@ export interface FundamentalsSnapshot {
   /** Kaynağın point-in-time sınırını anlatan not; UI bunu gösterir. */
   note: string;
   symbols: Record<string, SnapshotRow>;
+  /** Son iki haftada bize ulaşan dönemler, yeniden eskiye: [sembol, dönem, unix sn]. */
+  yeni?: [string, string, number][];
 }
 
 export function isSnapshot(value: unknown): value is FundamentalsSnapshot {

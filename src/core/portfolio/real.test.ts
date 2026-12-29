@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inflationFactor, realCostBasis, realReturnOfLots, realReturnPct } from './real';
+import { inflationFactor } from '../data/inflation';
+import { realCostBasis, realReturnOfLots, realReturnPct } from './real';
 
 const unix = (y: number, m = 0, d = 1) => Date.UTC(y, m, d) / 1000;
 

@@ -1132,6 +1132,19 @@
   color: var(--text-secondary);
   font-size: var(--fs-sm);
 }
+.pf__olaylar {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.pf__secim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+}
 .pf__scenarios {
   width: 100%;
   border-collapse: collapse;
@@ -2555,6 +2568,44 @@
   font-size: var(--fs-xs);
 }
 
+.radar__hazir-karne {
+  font-size: var(--fs-xs);
+}
+
+/* Filtrenin geçmiş karnesi. */
+.radar__karne {
+  font-size: var(--fs-sm);
+}
+.radar__karne summary {
+  min-height: 24px;
+  cursor: pointer;
+}
+.radar__karne p {
+  margin: var(--sp-1) 0;
+}
+.radar__karne table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+.radar__karne th,
+.radar__karne td {
+  padding: 2px var(--sp-1);
+  text-align: left;
+  vertical-align: bottom;
+}
+.radar__karne .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.radar__karne-not {
+  font-size: var(--fs-xs);
+}
+.radar__karne-not ul {
+  margin: 0;
+  padding-left: var(--sp-4);
+}
+
 /* Etkin filtre çipleri. */
 .radar__cipler {
   display: flex;
@@ -2839,4 +2890,82 @@
   margin: var(--sp-3) 0 0;
   padding-left: var(--sp-4);
   font-size: var(--fs-xs);
+}
+
+/* Günlük özet. */
+.ozet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.ozet__ust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-4);
+}
+.ozet p {
+  margin: 0;
+}
+.ozet section > p + p {
+  margin-top: var(--sp-2);
+}
+.ozet__liste,
+.ozet__bilanco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  list-style: none;
+}
+.ozet__liste li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.ozet__liste li:last-child {
+  border-bottom: none;
+}
+.ozet__baslik {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.ozet__baslik h3 {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.ozet__baslik button {
+  margin-left: auto;
+}
+.ozet__etiket {
+  display: inline-block;
+  min-width: 72px;
+  margin-right: var(--sp-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.ozet__semboller {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  align-items: center;
+}
+.ozet__sembol {
+  min-height: 24px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.ozet__sembol:hover {
+  border-color: var(--accent);
 }

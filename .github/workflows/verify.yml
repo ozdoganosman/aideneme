@@ -47,6 +47,8 @@ jobs:
           python scripts/build_index_yedek.py --self-test
           python scripts/build_crypto.py --self-test
           python scripts/veri_bekcisi.py --self-test
+          python scripts/build_tufe.py --self-test
+          python scripts/build_sermaye.py --self-test
 
       # Kur ayrıştırıcısı: ağ olmadan, sabit örnek kayıtlar üzerinde.
       - name: Kur üretici kendi kendine testi

@@ -120,6 +120,12 @@ export const EKRANLAR: Ekran[] = [
       );
     },
   },
+  {
+    id: 'ozet',
+    ad: 'Günlük Özet',
+    url: 'v=ozet',
+    hazir: '.ozet[data-durum="hazir"]',
+  },
   { id: 'tarayici', ad: 'Tarayıcı', url: 'v=tarayici', hazir: '.ui-vtable' },
   { id: 'sembol', ad: 'Sembol Masası', url: 'v=sembol&s={SEMBOL}', hazir: '.desk__chart' },
   {
@@ -139,6 +145,22 @@ export const EKRANLAR: Ekran[] = [
       await page.getByRole('button', { name: 'Hazır', exact: true }).click();
       await page.getByRole('button', { name: /Ucuz ve kârlı/ }).click();
       await page.waitForSelector('.radar__olculemedi', { timeout: 30_000 });
+    },
+  },
+  {
+    // Filtrenin geçmiş karnesi: kapalı duruyor ve verisi açılınca iniyor.
+    id: 'sembol:radar-karne',
+    ad: 'Sembol Masası — filtre karnesi',
+    url: 'v=sembol&s={SEMBOL}',
+    hazir: '.radar__tablo',
+    ac: async (page) => {
+      await page.getByText('Radar', { exact: true }).first().click();
+      await page.waitForSelector('.radar__tablo', { timeout: 90_000 });
+      await page.getByLabel('Kapsam').selectOption('piyasa');
+      await page.getByRole('button', { name: 'Hazır', exact: true }).click();
+      await page.getByRole('button', { name: /Yükselen trend/ }).click();
+      await page.locator('.radar__karne > summary').click();
+      await page.waitForSelector('.radar__karne table', { timeout: 30_000 });
     },
   },
   {

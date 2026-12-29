@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { trDay } from '../../core/format/date';
+import { trAy, trDay } from '../../core/format/date';
 import {
   Badge,
   Button,
@@ -24,7 +24,17 @@ import {
   valuePortfolio,
   type Txn,
 } from '../../core/portfolio/ledger';
+import { TUFE_SON_AY, tufeTahminli } from '../../core/data/inflation';
 import { realReturnOfLots } from '../../core/portfolio/real';
+import {
+  bedelliler,
+  duzeltilmisGorunen,
+  portfoyOlaylari,
+  type SermayeDosyasi,
+} from '../../core/portfolio/sermaye';
+import { kesimIndeksi } from '../../core/data/kes';
+import { sermayeClient } from '../../data-client/sermaye';
+import { tercihOku, tercihYaz } from '../tercih';
 import { returnInCurrency, type FxSeries } from '../../core/portfolio/fx';
 import { fxClient } from '../../data-client/fx';
 import {
@@ -50,6 +60,9 @@ interface Props {
 const STORAGE_KEY = 'portfolio.txns';
 /** Eski arayüzün işlemleri için karar verildi mi (eklendi ya da yok sayıldı). */
 const ESKI_KARAR_KEY = 'portfolio.eski.v1';
+
+/** Temettü ve bedelsizler hesaba katılsın mı? */
+const SERMAYE_KEY = 'portfolio.sermaye.v1';
 
 /** Eski arayüzdeki, henüz karar verilmemiş işlemler. */
 function bekleyenEski(): Txn[] {
@@ -157,7 +170,45 @@ export default function Portfolio({ state, push }: Props) {
   const [pending, setPending] = useState(0);
   const loading = pending > 0;
 
-  const ledger = useMemo(() => buildLedger(txns), [txns]);
+  const [sermaye, setSermaye] = useState<SermayeDosyasi | null>(null);
+  const [sermayeSay, setSermayeSay] = useState(() => tercihOku(SERMAYE_KEY, true));
+  useEffect(() => {
+    let cancelled = false;
+    setSermaye(null);
+    sermayeClient.dosya(market).then((d) => {
+      if (!cancelled) setSermaye(d);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [market]);
+
+  /** Son fiyat gününe kadarki temettü ve bedelsizler (bkz. portfoyOlaylari). */
+  const olaylar = useMemo(() => {
+    const bugun = Math.floor(Date.now() / 86_400_000);
+    return portfoyOlaylari(sermaye, txns, (s) => {
+      const c = series[s];
+      return c?.length ? Math.floor(c.time[c.length - 1] / 86400) : bugun;
+    });
+  }, [sermaye, txns, series]);
+
+  const ledger = useMemo(
+    () => buildLedger(txns, sermayeSay ? olaylar : []),
+    [txns, olaylar, sermayeSay],
+  );
+  /** Bölünmeye göre düzeltilmiş fiyatla girilmiş görünen işlemler. */
+  const supheli = useMemo(
+    () =>
+      sermayeSay
+        ? duzeltilmisGorunen(txns, olaylar, (s, date) => {
+            const c = series[s];
+            const n = c ? kesimIndeksi(c, date) : 0;
+            return n > 0 ? c.close[n - 1] : undefined;
+          })
+        : [],
+    [txns, olaylar, series, sermayeSay],
+  );
+  const bedelliListe = useMemo(() => bedelliler(sermaye, txns), [sermaye, txns]);
   const open = useMemo(() => ledger.positions.filter((p) => p.shares > 0), [ledger]);
 
   // Açık pozisyonların tam geçmişi: değerleme, risk ve senaryolar için.
@@ -278,6 +329,7 @@ export default function Portfolio({ state, push }: Props) {
         valuation.totalValue,
         ledger.positions.map((p) => ({ cost: p.shares * p.avgCost, date: p.avgDate })),
         valuationDate,
+        ledger.positions.flatMap((p) => p.acikTemettu),
       ),
     [valuation.totalValue, ledger.positions, valuationDate],
   );
@@ -370,7 +422,7 @@ export default function Portfolio({ state, push }: Props) {
         key: 'shares',
         header: 'Adet',
         numeric: true,
-        render: (r) => r.shares,
+        render: (r) => trNum(r.shares, Number.isInteger(r.shares) ? 0 : 2),
         sortValue: (r) => r.shares,
       },
       { key: 'avg', header: 'Ort. maliyet', numeric: true, render: (r) => trNum(r.avgCost, 2) },
@@ -532,14 +584,20 @@ export default function Portfolio({ state, push }: Props) {
                 !fx
                   ? 'kur serisi yok'
                   : fxReturn
-                    ? `${trNum(fxReturn.rateFrom, 2)} → ${trNum(fxReturn.rateTo, 2)} · ${fx.source}`
+                    ? `${trNum(fxReturn.rateFrom, 2)} → ${trNum(fxReturn.rateTo, 2)} · ${fx.source}${
+                        ledger.dividends > 0 ? ' · temettü hariç' : ''
+                      }`
                     : 'ilk işlem kur serisinden eski'
               }
             />
             <Stat
               label="Reel K/Z"
               value={pct(realPct, 1)}
-              hint="TÜFE düzeltmeli"
+              hint={
+                tufeTahminli(valuationDate)
+                  ? `TÜFE düzeltmeli, resmî veri ${trAy(TUFE_SON_AY)} ayına kadar`
+                  : 'TÜFE düzeltmeli'
+              }
               provenance={
                 <Popover
                   title="Reel getiri"
@@ -556,8 +614,10 @@ export default function Portfolio({ state, push }: Props) {
                 >
                   Her pozisyonun maliyeti KENDİ ağırlıklı alış tarihinden DEĞERLEME GÜNÜNE
                   (elimizdeki son fiyat günü, bugüne değil) birikimli TÜFE çarpanıyla bugünkü paraya
-                  çevrilir; portföy değeri bu satın alma gücü maliyetine bölünür. TL'de %60 nominal
-                  kazanç, %65 enflasyonda satın alma gücü kaybıdır.
+                  çevrilir; portföy değeri ve eldeki hisselerin temettüleri bu satın alma gücü
+                  maliyetine bölünür. TL'de %60 nominal kazanç, %65 enflasyonda satın alma gücü
+                  kaybıdır. Oranlar TÜİK'in aylık verisi; henüz açıklanmamış günler son 12 ayın
+                  hızıyla sayılır.
                 </Popover>
               }
             />
@@ -566,6 +626,13 @@ export default function Portfolio({ state, push }: Props) {
               value={money(ledger.realizedPnl)}
               hint={`komisyon ${money(ledger.fees)}`}
             />
+            {sermaye ? (
+              <Stat
+                label="Temettü"
+                value={sermayeSay ? money(ledger.dividends) : '—'}
+                hint={sermayeSay ? 'net, stopaj düşülmüş' : 'sayılmıyor'}
+              />
+            ) : null}
             <Stat
               label="Para ağırlıklı getiri"
               value={pct(irr, 1)}
@@ -617,6 +684,61 @@ export default function Portfolio({ state, push }: Props) {
               empty={<EmptyState title="Açık pozisyon yok" />}
             />
           </section>
+
+          {ledger.olaylar.length > 0 || olaylar.length > 0 || bedelliListe.length > 0 ? (
+            <section className="pf__panel" aria-label="Temettü ve bölünmeler">
+              <header className="pf__header">
+                <h2>Temettü ve bölünmeler</h2>
+                <label className="pf__secim">
+                  <input
+                    type="checkbox"
+                    checked={sermayeSay}
+                    onChange={(e) => {
+                      setSermayeSay(e.target.checked);
+                      tercihYaz(SERMAYE_KEY, e.target.checked);
+                    }}
+                  />
+                  Hesaba kat
+                </label>
+              </header>
+              {supheli.length > 0 ? (
+                <p role="note">
+                  <Badge tone="warn" icon="!">
+                    Uyarı
+                  </Badge>{' '}
+                  {supheli.map((t) => `${t.symbol} ${trDay(t.date)}`).join(', ')}: fiyat, bölünmeye
+                  göre düzeltilmiş grafik fiyatına benziyor. Öyleyse bedelsiz iki kez sayılıyor; o
+                  günkü gerçek adet ve fiyatı girin ya da “Hesaba kat”ı kapatın.
+                </p>
+              ) : null}
+              {ledger.olaylar.length > 0 ? (
+                <ul className="pf__olaylar">
+                  {[...ledger.olaylar].reverse().map((o) => (
+                    <li key={`${o.symbol}-${o.date}-${o.tur}`}>
+                      <span className="desk__muted">{trDay(o.date)}</span>{' '}
+                      <strong>{o.symbol}</strong>{' '}
+                      {o.tur === 'temettu'
+                        ? `hisse başına net ${trNum(o.deger, 2)} TL temettü: +${money(o.miktar)} TL`
+                        : `${trPct(o.deger * 100, 0)} bedelsiz: +${trNum(o.miktar, Number.isInteger(o.miktar) ? 0 : 2)} hisse`}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {bedelliListe.length > 0 ? (
+                <p className="desk__muted">
+                  Bedelli artırım:{' '}
+                  {bedelliListe
+                    .map((b) => `${b.symbol} ${trDay(b.date)} (${trPct(b.oran, 0)})`)
+                    .join(', ')}
+                  . Kendiliğinden sayılmıyor; katıldıysanız ayrı bir alış olarak girin.
+                </p>
+              ) : null}
+              <p className="desk__muted">
+                İşlemleri o günkü gerçek adet ve fiyatla girin. Hak, artırım ya da temettü gününden
+                önce elde olan hisseye işler. Kaynak: İş Yatırım.
+              </p>
+            </section>
+          ) : null}
 
           <section className="pf__panel" aria-label="Risk">
             <header className="pf__header">

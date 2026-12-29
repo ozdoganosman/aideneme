@@ -47,3 +47,10 @@ export function trDayIndex(days: number): string {
 export function isoDay(seconds: number): string {
   return new Date(seconds * 1000).toISOString().slice(0, 10);
 }
+
+const TR_AY = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** "2026-11" → "Kasım 2026". */
+export function trAy(ay: string): string {
+  return TR_AY.format(new Date(`${ay}-01T00:00:00Z`));
+}
