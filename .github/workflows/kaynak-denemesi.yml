@@ -9,6 +9,8 @@ on:
     paths:
       - 'scripts/build_tufe.py'
       - 'scripts/build_bist.py'
+      - 'scripts/dene_bist.py'
+      - 'scripts/bist-kur.sh'
       - 'scripts/gereksinim-bist.txt'
       - 'scripts/build_index_yedek.py'
       - 'scripts/build_crypto.py'
@@ -40,14 +42,7 @@ jobs:
           mkdir -p public && cp -r _site/data public/data
           python scripts/pack_data.py --ac
       - name: BIST fiyatları (örnek semboller)
-        run: |
-          # GEÇİCİ: iki sürüm yan yana ölçülüyor.
-          python -m venv /tmp/eski && /tmp/eski/bin/pip -q install --no-deps borsapy==0.11.0
-          /tmp/eski/bin/pip -q install beautifulsoup4 httpx lxml openpyxl pandas pydantic urllib3 websocket-client openai rich typer numpy
-          python -m venv /tmp/yeni && /tmp/yeni/bin/pip -q install borsapy==0.15.2 numpy
-          echo "== 0.11.0"; timeout 240 /tmp/eski/bin/python scripts/dene_bist.py --eski || true
-          echo "== 0.15.2"; timeout 400 /tmp/yeni/bin/python scripts/dene_bist.py || true
-          exit 1
+        run: bash scripts/bist-kur.sh && python scripts/dene_bist.py
       - run: python -m pip install --quiet requests truststore yfinance pandas lxml html5lib
       - name: TÜFE
         run: python scripts/build_tufe.py && cat src/core/data/tufe.json
