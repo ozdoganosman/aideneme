@@ -1,0 +1,14 @@
+# borsapy 0.11.0'ın fiyat geçmişi için gerekenleri. borsapy'nin KENDİSİ burada
+# değil, `--no-deps` ile ayrıca kuruluyor (bkz. bist-kur.sh).
+beautifulsoup4
+httpx
+lxml
+numpy
+openai
+openpyxl
+pandas
+pydantic
+rich
+typer
+urllib3
+websocket-client
