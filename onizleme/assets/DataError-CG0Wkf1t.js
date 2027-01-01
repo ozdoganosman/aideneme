@@ -1,0 +1,1 @@
+import{P as e,T as t,d as n}from"./main-Vv9OEB9X.js";var r=e();function i({title:e,detail:i}){return r.jsx(n,{tone:`error`,icon:r.jsx(t,{name:`alert`,size:28}),title:e,description:i??``})}export{i as t};

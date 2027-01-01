@@ -1,0 +1,1 @@
+import{P as e,S as t}from"./main-BRqXgA2t.js";var n=e();function r({label:e,children:r}){return n.jsx(t,{title:e,align:`start`,trigger:t=>n.jsx(`button`,{type:`button`,className:`desk__prov`,...t,"aria-label":`${e}: bu sayı nereden geliyor?`,children:`?`}),children:r})}export{r as t};

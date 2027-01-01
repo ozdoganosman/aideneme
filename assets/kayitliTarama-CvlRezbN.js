@@ -1,0 +1,1 @@
+var e=`screener.saved`;function t(){try{let t=localStorage.getItem(e),n=t?JSON.parse(t):[];return Array.isArray(n)?n:[]}catch{return[]}}export{t as n,e as t};
